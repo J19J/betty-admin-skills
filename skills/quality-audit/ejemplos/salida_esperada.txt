@@ -1,0 +1,56 @@
+COTEJO DE CIFRAS
+Entregable: informe_t3.md (punto de miles y coma decimal)
+Fuente: nota_cobranza.md (sin indicios; los números dudosos se leyeron de las dos formas; 7 cifras)
+Fuente: ventas_t3_2026.csv (punto de miles y coma decimal; 15 cifras)
+
+Cifras cotejadas: 20
+  coinciden con una fuente: 12
+  coinciden por redondeo: 0
+  sin coincidencia: 8
+Marcadores [DATO PENDIENTE]: 1
+
+SIN COINCIDENCIA EN LAS FUENTES
+Una cifra de esta lista no es necesariamente falsa. Puede ser un cálculo legítimo
+(suma, diferencia, variación, porcentaje) o venir de una fuente que no se cotejó.
+Revisa cada una: rehaz el cálculo o ubica la fuente antes de darla por buena.
+1. línea 5: 6 de octubre de 2026 [fecha]
+   contexto: Fecha: 6 de octubre de 2026
+   fecha más cercana en las fuentes: 2026-09-30
+2. línea 11: 2.117.750 [número]
+   contexto: Las ventas del trimestre sumaron 2.117.750, un 3,2 % más que en el segundo trimestre (2…
+   posible cálculo a partir de las fuentes (verifícalo):
+     suma de la columna «total_t3» de ventas_t3_2026.csv = 2.117.750
+3. línea 11: 3,2 % [porcentaje]
+   contexto: …s ventas del trimestre sumaron 2.117.750, un 3,2 % más que en el segundo trimestre (2.052.400).…
+   posible cálculo a partir de las fuentes (verifícalo):
+     23.100 / 730.900 (suma de «septiembre» de ventas_t3_2026.csv) × 100
+     baja de 579.850 a 561.200
+     alza de 2.052.400 (suma de «total_t2» de ventas_t3_2026.csv) a 2.117.750 (suma de «total_t3» de ventas_t3_2026.csv)
+4. línea 11: 2.052.400 [número]
+   contexto: …0, un 3,2 % más que en el segundo trimestre (2.052.400). El aumento viene de las sucursales Centro…
+   posible cálculo a partir de las fuentes (verifícalo):
+     suma de la columna «total_t2» de ventas_t3_2026.csv = 2.052.400
+5. línea 16: 597.850 [número]
+   contexto: | Norte | 597.850 | 561.200 |
+6. línea 19: 58,7 % [porcentaje]
+   contexto: Centro aportó el 58,7 % de las ventas. Sur cayó 5,0 % y es la única…
+   posible cálculo a partir de las fuentes (verifícalo):
+     1.242.450 / 2.117.750 (suma de «total_t3» de ventas_t3_2026.csv) × 100
+     692.250 (suma de «agosto» de ventas_t3_2026.csv) / 1.180.300 × 100
+7. línea 19: 5,0 % [porcentaje]
+   contexto: …tro aportó el 58,7 % de las ventas. Sur cayó 5,0 % y es la única sucursal que retrocede.
+   posible cálculo a partir de las fuentes (verifícalo):
+     102.400 / 2.052.400 (suma de «total_t2» de ventas_t3_2026.csv) × 100
+     baja de 310.900 a 295.450
+     baja de 1.242.450 a 1.180.300
+8. línea 23: 68.420 [número]
+   contexto: …6 la cartera vencida a más de 60 días era de 68.420, repartida en 14 clientes. El comité de cobr…
+
+COINCIDEN POR REDONDEO
+Ninguna.
+
+MARCADORES PENDIENTES
+- línea 27: [DATO PENDIENTE: meta de ventas del cuarto trimestre aprobada por Gerencia]
+
+Límites: no se comparan signos, unidades ni monedas, solo valores. Tampoco se leen
+cifras escritas con letras, ni las que están dentro de imágenes o gráficos.
