@@ -1,0 +1,37 @@
+{
+  "tipo": "memorando",
+  "metadatos": {
+    "numero": "DAF-2026-118",
+    "para": "Jefes de área y coordinadores de sede",
+    "de": { "nombre": "Laura Restrepo Gómez", "cargo": "directora administrativa y financiera" },
+    "fecha": "2026-11-23",
+    "asunto": "Fechas límite para el cierre contable y administrativo de 2026",
+    "copia": "Gerencia General",
+    "elaboro": "Andrés Felipe Ruiz, analista administrativo"
+  },
+  "cuerpo": [
+    "El cierre contable de 2026 será el jueves 31 de diciembre. Para que los gastos de este año queden registrados en el periodo que corresponde, cada área debe cumplir las fechas de la tabla siguiente. Lo que llegue después se tramitará con cargo al presupuesto de 2027.",
+    {
+      "tipo": "tabla",
+      "titulo": "Fechas límite por trámite",
+      "columnas": [
+        { "titulo": "Trámite" },
+        { "titulo": "Fecha límite", "tipo": "fecha", "ancho_cm": 4.2 },
+        { "titulo": "Se entrega a" }
+      ],
+      "filas": [
+        ["Solicitudes de compra de bienes y servicios", "2026-12-04", "Compras"],
+        ["Legalización de anticipos y cajas menores", "2026-12-11", "Tesorería"],
+        ["Radicación de facturas de proveedores", "2026-12-16", "Contabilidad"],
+        ["Reporte de horas extras y novedades de nómina", "2026-12-16", "Gestión Humana"],
+        ["Inventario físico de activos fijos firmado", "2026-12-18", "Dirección Administrativa"]
+      ],
+      "fuente": "calendario de cierre aprobado por la Gerencia General el 18 de noviembre de 2026."
+    },
+    "Las facturas deben llegar con la orden de compra y el recibido a satisfacción firmado. Contabilidad devolverá las que lleguen incompletas.",
+    "Tesorería hará el último pago a proveedores del año el martes 22 de diciembre y reanudará los pagos el viernes 8 de enero de 2027. Si su área tiene un pago que no puede esperar, avise a Tesorería antes del 11 de diciembre. Tesorería atiende las dudas sobre el cierre en la extensión 214."
+  ],
+  "firmas": [
+    { "nombre": "Laura Restrepo Gómez", "cargo": "Directora administrativa y financiera" }
+  ]
+}

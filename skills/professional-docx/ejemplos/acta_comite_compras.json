@@ -1,0 +1,80 @@
+{
+  "tipo": "acta",
+  "metadatos": {
+    "numero": "09-2026",
+    "titulo": "Comité de Compras, sesión ordinaria de octubre",
+    "fecha": "2026-10-15",
+    "hora_inicio": "8:00 a. m.",
+    "hora_fin": "9:20 a. m.",
+    "lugar": "Sala de juntas, sede principal, Bogotá",
+    "convoca": { "nombre": "Laura Restrepo Gómez", "cargo": "directora administrativa y financiera" },
+    "asistentes": [
+      { "nombre": "Laura Restrepo Gómez", "cargo": "Directora administrativa y financiera" },
+      { "nombre": "Camilo Andrés Vargas", "cargo": "Jefe de compras" },
+      { "nombre": "Diana Marcela Ospina", "cargo": "Contadora" },
+      { "nombre": "Jorge Iván Cárdenas", "cargo": "Coordinador de logística" },
+      { "nombre": "Paola Andrea Mejía", "cargo": "Jefe de gestión humana", "asistio": false }
+    ],
+    "orden_del_dia": [
+      "Verificación del cuórum y aprobación del acta anterior.",
+      "Adjudicación del contrato de vigilancia para 2027.",
+      "Propuesta de traslado de la bodega de Fontibón.",
+      "Varios."
+    ],
+    "proxima_reunion": "2026-11-12",
+    "elaboro": "Camilo Andrés Vargas, secretario del Comité"
+  },
+  "secciones": [
+    {
+      "titulo": "Verificación del cuórum y aprobación del acta anterior",
+      "contenido": [
+        "Asistieron cuatro de los cinco integrantes, con lo cual hubo cuórum para decidir. Paola Andrea Mejía se excusó por correo el 14 de octubre. El acta 08-2026 se aprobó sin observaciones."
+      ]
+    },
+    {
+      "titulo": "Adjudicación del contrato de vigilancia para 2027",
+      "contenido": [
+        "Camilo Vargas presentó las tres ofertas recibidas. Todas cumplen los requisitos habilitantes y cubren las tres sedes con el mismo esquema de turnos.",
+        {
+          "tipo": "tabla",
+          "titulo": "Ofertas para el servicio de vigilancia de 2027",
+          "columnas": [
+            { "titulo": "Proponente" },
+            { "titulo": "Valor mensual", "tipo": "moneda" },
+            { "titulo": "Valor anual", "tipo": "moneda" },
+            { "titulo": "Puntaje técnico", "tipo": "entero" }
+          ],
+          "filas": [
+            ["Seguridad Altiplano Ltda.", 18450000, 221400000, 92],
+            ["Vigías del Norte S.A.S.", 17900000, 214800000, 78],
+            ["Protección Integral Andes S.A.", 19200000, 230400000, 88]
+          ],
+          "nota": "valores antes de IVA. El puntaje técnico máximo es 100.",
+          "fuente": "cuadro comparativo de ofertas, Jefatura de Compras."
+        },
+        "Diana Ospina señaló que Vigías del Norte ofrece el menor precio pero no acreditó experiencia en bodegas con mercancía de alto valor. El Comité decidió por unanimidad adjudicar el contrato a Seguridad Altiplano Ltda. por $ 221.400.000 anuales antes de IVA."
+      ]
+    },
+    {
+      "titulo": "Propuesta de traslado de la bodega de Fontibón",
+      "contenido": [
+        "Jorge Cárdenas explicó que la bodega de Siberia tiene espacio para recibir el inventario de Fontibón, pero el recorrido promedio de entrega a clientes del occidente de Bogotá aumentaría unos 25 minutos. El Comité pidió cuantificar ese efecto en fletes antes de recomendar una decisión a la Gerencia."
+      ]
+    },
+    {
+      "titulo": "Varios",
+      "contenido": [
+        "No se presentaron otros temas."
+      ]
+    }
+  ],
+  "compromisos": [
+    { "compromiso": "Enviar la carta de adjudicación a Seguridad Altiplano Ltda. y la respuesta a los demás proponentes", "responsable": "Camilo Andrés Vargas", "fecha": "2026-10-20" },
+    { "compromiso": "Calcular el efecto del traslado a Siberia sobre el costo de fletes de 2027", "responsable": "Jorge Iván Cárdenas", "fecha": "2026-10-30" },
+    { "compromiso": "Revisar la minuta del contrato de vigilancia con el asesor jurídico", "responsable": "Diana Marcela Ospina", "fecha": "2026-11-06" }
+  ],
+  "firmas": [
+    { "nombre": "Laura Restrepo Gómez", "cargo": "Presidenta del Comité" },
+    { "nombre": "Camilo Andrés Vargas", "cargo": "Secretario del Comité" }
+  ]
+}
