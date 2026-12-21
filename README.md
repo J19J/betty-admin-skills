@@ -6,7 +6,7 @@
 
 Skills de agente para trabajo administrativo en español: informes, memorandos, actas, correos y libros de Excel que se leen y se ven como hechos por un profesional de oficina, no por un chatbot.
 
-El nombre es un guiño a la asistente que sostenía la empresa con sus informes impecables. El proyecto no usa personajes, imágenes ni marcas de ninguna obra.
+El nombre es un guiño a la asistente que sostenía la empresa con sus informes impecables. Es un proyecto independiente, sin relación con la serie ni con sus productores.
 
 ## Qué resuelve
 
