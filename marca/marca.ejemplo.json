@@ -1,0 +1,32 @@
+{
+  "organizacion": "Comercializadora Andina S.A.S.",
+  "area": "Dirección Administrativa y Financiera",
+  "logo": null,
+  "colores": {
+    "primario": "1F3A5F",
+    "secundario": "4A6FA5",
+    "acento": "C8963E",
+    "texto": "222222",
+    "texto_suave": "5A5A5A",
+    "fondo_tabla_encabezado": "1F3A5F",
+    "fondo_tabla_alterno": "F3F5F8",
+    "borde": "C9CED6"
+  },
+  "tipografia": {
+    "titulos": "Calibri",
+    "cuerpo": "Calibri",
+    "tamano_cuerpo_pt": 11
+  },
+  "pagina": {
+    "tamano": "carta",
+    "margenes_cm": { "superior": 2.5, "inferior": 2.5, "izquierdo": 3.0, "derecho": 2.5 }
+  },
+  "regional": {
+    "idioma": "es-CO",
+    "moneda": "COP",
+    "separador_decimal": ",",
+    "separador_miles": ".",
+    "formato_fecha": "d 'de' MMMM 'de' yyyy"
+  },
+  "pie_de_pagina": "Documento interno"
+}
