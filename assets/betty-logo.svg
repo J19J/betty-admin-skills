@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" role="img" aria-label="BETTY, skills para trabajo administrativo">
+  <rect width="640" height="240" rx="16" fill="#1F3A5F"/>
+  <g fill="none" stroke="#C8963E" stroke-width="9" stroke-linecap="round">
+    <rect x="48" y="78" width="78" height="84" rx="24"/>
+    <rect x="150" y="78" width="78" height="84" rx="24"/>
+    <path d="M126 112 q12 -12 24 0"/>
+    <path d="M48 104 l-16 -10"/>
+    <path d="M228 104 l16 -10"/>
+  </g>
+  <text x="280" y="132" font-family="Georgia, 'Times New Roman', serif" font-size="78" font-weight="700" letter-spacing="6" fill="#FFFFFF">BETTY</text>
+  <text x="283" y="170" font-family="Calibri, Arial, sans-serif" font-size="21" fill="#C9CED6">Los detalles importan.</text>
+</svg>

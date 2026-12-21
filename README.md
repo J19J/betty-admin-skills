@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/betty-logo.svg" alt="BETTY" width="420"></p>
+
 # BETTY
 
 Skills de agente para trabajo administrativo en español: informes, memorandos, actas, correos y libros de Excel que se leen y se ven como hechos por un profesional de oficina, no por un chatbot.
