@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Juez de tejo</title>
+<meta name="claude:search" content="Prototipo de juez para tejo colombiano. La persona abre la cámara, apunta al bocinómetro rojo y blanco y la página reconoce el aro y el tejo, corrige la perspectiva y dice si la base del tejo cae en zona válida, no válida o dudosa. Incluye las demás pruebas de la embocinada, marcador de dos equipos y comparación con el fallo del juez. Fondo color greda oscura con rojo y blanco.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700&family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--greda:#38200f;--honda:#261409;--clara:#59361f;--tinta:#fff6ee;--suave:#e3c8b2;--rojo:#e0263c;--si:#fff;--duda:#ffc23d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--greda);color:var(--tinta);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main,header{max-width:720px;margin:auto;padding:0 16px}
+h1,h2,.grande{font-family:"Passion One",Impact,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:36px}h2{font-size:28px;margin-bottom:10px}p{margin:0 0 12px}
+section{padding:24px 0}
+button,.boton,select{font:500 16px/1.2 Rubik,system-ui,sans-serif;min-height:46px;padding:10px 16px;border:2px solid var(--suave);border-radius:10px;background:transparent;color:var(--tinta);cursor:pointer}
+.boton{display:inline-flex;align-items:center;justify-content:center;position:relative;overflow:hidden;text-align:center}
+.boton input{position:absolute;inset:0;opacity:0;font-size:0;cursor:pointer;width:100%}
+.lleno{background:var(--rojo);border-color:var(--rojo);color:#fff}
+button:disabled{opacity:.4}
+:focus-visible,.boton:focus-within{outline:3px solid var(--duda);outline-offset:2px}
+.fila{display:flex;flex-wrap:wrap;gap:10px}.fila>*{flex:1 1 130px}
+small{font-size:14px;color:var(--suave);display:block}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<header style="padding-top:18px;padding-bottom:12px"><h1>Juez de tejo</h1></header>
+<main>
+<style>
+#guia{background:var(--tinta);color:#2a1408;padding:12px 16px;border-radius:10px 10px 0 0;font-weight:500;min-height:72px;display:flex;align-items:center}
+#marco{position:relative;background:#000;line-height:0}
+#lienzo{width:100%;display:block;border-radius:0}
+#fallo{padding:16px;border-radius:0 0 10px 10px;background:var(--honda);line-height:1.4}
+#fallo .grande{font-size:44px;display:block}
+#fallo.valida{background:#fff;color:#2a1408}#fallo.novalida{background:#b5152a;color:#fff}#fallo.dudosa{background:var(--duda);color:#2a1408}
+#ext{margin-top:6px}
+.marca{margin-top:12px}
+</style>
+<button class="lleno" id="abrirCam" style="width:100%;min-height:64px;font-size:20px;margin-bottom:10px">Medir con la cámara</button>
+<div id="sinCam" hidden style="background:var(--honda);border-radius:10px;padding:14px;margin-bottom:10px"><p id="sinCamT"></p><button id="copiar" hidden></button></div>
+<div class="fila" style="margin-bottom:12px">
+<label class="boton">Tomar foto y medir<input id="foto" type="file" accept="image/*" capture="environment"></label>
+<label class="boton">Elegir foto<input id="galeria" type="file" accept="image/*"></label>
+</div>
+<div id="guia" aria-live="polite"></div>
+<div id="marco"><canvas id="lienzo" role="img" aria-label="Foto con las marcas del aro y de la base del tejo"></canvas></div>
+<div id="fallo" aria-live="polite"><span class="grande" id="palabra"></span><span id="detalle"></span></div>
+<div class="fila marca">
+<button id="atras">Quitar última marca</button><button id="limpiar">Marcar de nuevo</button><button id="zoom">Acercar al aro</button>
+</div>
+<p id="notaEj" hidden></p>
+
+<section>
+<style>#tomas{list-style:none;padding:0;margin:0 0 12px}#tomas li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--clara)}
+input[type=range]{width:100%;accent-color:var(--rojo);height:44px}</style>
+<h2>Junta varias fotos</h2>
+<p>Dos o tres fotos de la misma jugada, desde ángulos distintos, dan un fallo más confiable que una sola.</p>
+<ul id="tomas"></ul>
+<div class="fila"><button id="sumar">Agregar esta medición</button><button id="nueva">Empezar otra jugada</button></div>
+<label for="duda" style="display:block;margin-top:16px">Zona de duda: <b id="dudaV"></b> a cada lado del límite</label>
+<input id="duda" type="range" min="2" max="20" value="8">
+</section>
+
+<section>
+<style>.prueba{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--clara)}
+.sino{display:flex;gap:6px}.sino button{min-width:56px;padding:8px}.sino [aria-pressed=true]{background:var(--tinta);color:#2a1408;border-color:var(--tinta)}
+#puntos{display:flex;align-items:baseline;gap:14px;padding:18px 0}#puntos .grande{font-size:72px}</style>
+<h2>Lo que revisa el juez</h2>
+<div id="pruebas"></div>
+<div id="puntos" aria-live="polite"><span class="grande" id="num"></span><span id="jugada"></span></div>
+<div class="fila"><button class="lleno" id="ptA"></button><button class="lleno" id="ptB"></button></div>
+</section>
+
+<section>
+<style>#marcador{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+#marcador>div{background:var(--honda);border-radius:10px;padding:12px;text-align:center}
+#marcador input{width:100%;font:500 16px Rubik,sans-serif;text-align:center;background:transparent;border:0;border-bottom:2px solid var(--clara);color:var(--tinta);min-height:44px}
+#marcador .grande{font-size:76px;display:block}#marcador button{width:100%}</style>
+<h2>Marcador</h2>
+<div id="marcador">
+<div><input id="nomA" value="Equipo 1" aria-label="Nombre del primer equipo" maxlength="18"><span class="grande" id="totA"></span><button id="manoA">Mano, +1</button></div>
+<div><input id="nomB" value="Equipo 2" aria-label="Nombre del segundo equipo" maxlength="18"><span class="grande" id="totB"></span><button id="manoB">Mano, +1</button></div>
+</div>
+<p id="gana" aria-live="polite"></p>
+<div class="fila"><select id="meta" aria-label="Puntos para ganar"><option value="27">A 27 puntos</option><option value="21">A 21 puntos</option></select><button id="deshacer">Deshacer</button><button id="cero">Volver a cero</button></div>
+</section>
+
+<section>
+<h2>¿Acierta la app?</h2>
+<p>Después de cada medición, anota lo que dijo el juez con el bocinómetro. Así se sabe si se puede confiar en ella.</p>
+<div class="fila"><button id="jSi">El juez la dio válida</button><button id="jNo">El juez no la dio</button></div>
+<p id="cuenta" style="margin-top:14px" aria-live="polite"></p>
+<button id="borraC">Borrar comparaciones</button>
+</section>
+
+<section>
+<style>ol{padding-left:22px;margin:0}li{margin-bottom:6px}</style>
+<h2>Para que mida bien</h2>
+<ol><li>Limpia el bocín y asienta el bocinómetro con la punta hacia el tablero.</li><li>Quita las manos: los cuatro cambios de color deben verse.</li><li>Pon el celular de frente a la caja, no de lado.</li><li>Espera a que el aro dibujado calce con el real. Si no calza, no uses el resultado.</li></ol>
+<p style="margin-top:14px"><small>Prototipo. La app solo mide la ubicación. Toma como válidas las zonas blancas (sectores 2, 3, 6 y 7, según un reglamento de minitejo); confírmalo en el reglamento de Fedetejo. Las fotos no salen de tu celular.</small></p>
+</section>
+</main>
+<style>
+#cam{position:fixed;inset:0;z-index:9;background:#000;display:flex;flex-direction:column}
+#cam canvas{flex:1;width:100%;min-height:0;display:block}
+#camMsg{padding:14px 16px;background:var(--honda);min-height:112px;text-align:center}
+#camMsg.valida{background:#fff;color:#2a1408}#camMsg.novalida{background:#b5152a}#camMsg.dudosa{background:var(--duda);color:#2a1408}
+#camMsg .grande{font-size:48px;display:block}
+#camBar{display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--greda)}#camBar button{flex:1}
+progress{width:100%;height:8px;accent-color:var(--rojo)}
+</style>
+<div id="cam" hidden role="dialog" aria-label="Medición con la cámara">
+<video id="video" playsinline muted style="position:absolute;width:1px;height:1px;opacity:0"></video>
+<canvas id="vivo"></canvas>
+<div id="camMsg" aria-live="polite"><span class="grande" id="camPal"></span><span id="camTxt"></span><progress id="camPro" max="10" value="0"></progress></div>
+<div id="camBar"><button id="camCerrar">Cerrar</button><button id="camOtra" hidden>Medir otra vez</button><button id="camUsar" class="lleno" hidden>Usar resultado</button></div>
+</div>
+<script>
+// Geometría del bocinómetro. Sin dependencias del DOM para poder probarla aparte.
+// Plano corregido: el aro es un círculo de radio 1, la punta mira hacia arriba (0°) y los
+// ángulos crecen en sentido horario. Los cambios de color están en 45, 135, 225 y 315.
+const Geo = (() => {
+  const rad = g => g * Math.PI / 180;
+  function resolver(A, b) { // eliminación gaussiana con pivote
+    const n = b.length, M = A.map((f, i) => [...f, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-10) return null;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = 0; r < n; r++) if (r !== c) {
+        const k = M[r][c] / M[c][c];
+        for (let j = c; j <= n; j++) M[r][j] -= k * M[c][j];
+      }
+    }
+    return M.map((f, i) => f[n] / f[i]);
+  }
+  function homografia(de, a) {
+    const A = [], b = [];
+    de.forEach(([x, y], i) => {
+      const [u, v] = a[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    });
+    const h = resolver(A, b);
+    return h && [...h, 1];
+  }
+  const aplicar = (h, [x, y]) => {
+    const w = h[6] * x + h[7] * y + h[8];
+    return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
+  };
+  const enAro = (g, r = 1) => [r * Math.sin(rad(g)), -r * Math.cos(rad(g))];
+  const grados = ([x, y]) => (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360;
+  // Positivo: grados dentro de zona blanca. Negativo: grados dentro de zona roja.
+  const margen = g => 45 - Math.abs((g % 180) - 90);
+
+  // limites: 4 puntos en cualquier orden. punta: la que mira al tablero. base: 2 puntos.
+  function medir(limites, punta, base, duda) {
+    const cx = limites.reduce((s, p) => s + p[0], 0) / 4, cy = limites.reduce((s, p) => s + p[1], 0) / 4;
+    const giro = p => Math.atan2(p[1] - cy, p[0] - cx), g0 = giro(punta), v = 2 * Math.PI;
+    const ord = [...limites].sort((a, b) => ((giro(a) - g0) % v + v) % v - ((giro(b) - g0) % v + v) % v);
+    const plano = [45, 135, 225, 315].map(g => enAro(g));
+    const H = homografia(ord, plano), Hi = homografia(plano, ord);
+    if (!H || !Hi) return { error: 'Las marcas del aro no forman un círculo. Revísalas.' };
+    const gp = grados(aplicar(H, punta)), desvio = gp > 180 ? gp - 360 : gp;
+    const [p, q] = base.map(b => aplicar(H, b));
+    const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy);
+    if (L < 0.05) return { error: 'Separa más los dos puntos de la base del tejo.' };
+    const ux = dx / L, uy = dy / L, b = p[0] * ux + p[1] * uy, c = p[0] ** 2 + p[1] ** 2 - 1, D = b * b - c;
+    if (D <= 0) return { error: 'La línea de la base no cruza el aro. Revisa las marcas.' };
+    const ext = [-b - Math.sqrt(D), -b + Math.sqrt(D)].map(t => {
+      const e = [p[0] + ux * t, p[1] + uy * t], g = grados(e);
+      return { g, m: margen(g), img: aplicar(Hi, e) };
+    }).sort((a, b) => a.img[0] - b.img[0]);
+    const m = Math.min(ext[0].m, ext[1].m), mismoLado = (ext[0].g < 180) === (ext[1].g < 180);
+    let fallo = m >= duda ? 'valida' : m <= -duda ? 'novalida' : 'dudosa', motivo = '';
+    if (Math.abs(desvio) > 8) { fallo = 'dudosa'; motivo = 'La punta no cuadra con los cuatro límites. Revisa las marcas del aro.'; }
+    else if (mismoLado && m > -duda) { fallo = 'dudosa'; motivo = 'La línea sale dos veces por el mismo costado. Esto lo decide el juez.'; }
+    return { H, Hi, ext, m, fallo, motivo, desvio, base: [p, q] };
+  }
+  return { medir, aplicar, enAro, homografia, margen };
+})();
+if (typeof module !== 'undefined') module.exports = Geo;
+</script><script>
+// Encuentra el bocinómetro y el tejo en una imagen RGBA pequeña (unos 320 px de ancho).
+// Trabaja con el mismo plano de geo.js: aro interior de radio 1, rojo arriba y abajo, blanco a los lados.
+const Detector = (() => {
+  const RG = 1.09, N = 72; // radio medio de la banda del aro; muestras por vuelta
+  const lim = (v, a, b) => v < a ? a : v > b ? b : v;
+  const SEN = [], COS = [], ROJO = [];
+  for (let i = 0; i < N; i++) { const g = (i + .5) * 360 / N; SEN.push(Math.sin(g * Math.PI / 180)); COS.push(-Math.cos(g * Math.PI / 180)); ROJO.push(g % 180 < 45 || g % 180 > 135); }
+
+  function mapas({ data, width: w, height: h }) { // qué tan rojo y qué tan blanco es cada píxel
+    const R = new Float32Array(w * h), B = new Float32Array(w * h);
+    for (let i = 0, j = 0; i < w * h; i++, j += 4) {
+      const r = data[j], g = data[j + 1], b = data[j + 2], M = Math.max(r, g, b, 1), m = Math.min(r, g, b), s = (M - m) / M;
+      R[i] = lim((r - g) / M / .22 - .5, 0, 1) * lim(1.4 - Math.max(0, g - b) / M / .1, 0, 1) * lim((r - 60) / 60, 0, 1);
+      B[i] = lim(1.35 - s / .16, 0, 1) * lim((M - 90) / 80, 0, 1);
+    }
+    return { R, B, w, h };
+  }
+  function reducir(m, k) {
+    const w = m.w / k | 0, h = m.h / k | 0, R = new Float32Array(w * h), B = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let r = 0, b = 0; for (let v = 0; v < k; v++) for (let u = 0; u < k; u++) { const i = (y * k + v) * m.w + x * k + u; r += m.R[i]; b += m.B[i]; }
+      R[y * w + x] = r / k / k; B[y * w + x] = b / k / k;
+    }
+    return { R, B, w, h };
+  }
+  function buscar(m) { // búsqueda gruesa de un círculo
+    const { R, B, w, h } = m, L = Math.min(w, h), out = [];
+    for (let r = L * .16; r < L * .56; r *= 1.1) for (let a = 0; a < 12; a++) {
+      const t = a * 15 * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), ox = [], oy = [], ro = [];
+      for (let i = 0; i < N; i += 2) { ox.push(r * (SEN[i] * c - COS[i] * s)); oy.push(r * (SEN[i] * s + COS[i] * c)); ro.push(ROJO[i]); }
+      const paso = Math.max(1, Math.round(r * .07));
+      for (let y = r * .8 | 0; y < h - r * .8; y += paso) for (let x = r * .8 | 0; x < w - r * .8; x += paso) {
+        let p = 0, q = 0;
+        for (let i = 0; i < ox.length; i++) {
+          const X = x + ox[i] | 0, Y = y + oy[i] | 0; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+          const j = Y * w + X; if (ro[i]) p += R[j] - B[j]; else q += B[j] - R[j];
+        }
+        const v = Math.min(p, q) + .5 * (p + q); // exige las dos: rojo y blanco
+        if (out.length < 6 || v > out[5].v) { out.push({ v, x, y, r, t }); out.sort((a, b) => b.v - a.v); out.length = Math.min(out.length, 6); }
+      }
+    }
+    return out;
+  }
+  const BANDA = [[.93, -.6], [1.05, 1], [1.09, 1], [1.13, 1], [1.27, -.6]];
+  function nota(m, H) {
+    const { R, B, w, h } = m; let t = 0;
+    for (const [k, peso] of BANDA) for (let i = 0; i < N; i++) {
+      const x = SEN[i] * k, y = COS[i] * k, z = H[6] * x + H[7] * y + 1; if (z < .3) return -1e9;
+      const X = (H[0] * x + H[1] * y + H[2]) / z, Y = (H[3] * x + H[4] * y + H[5]) / z, xi = X | 0, yi = Y | 0;
+      if (X < 0 || Y < 0 || xi >= w - 1 || yi >= h - 1) continue;
+      const fx = X - xi, fy = Y - yi, j = yi * w + xi, il = M => (M[j] * (1 - fx) + M[j + 1] * fx) * (1 - fy) + (M[j + w] * (1 - fx) + M[j + w + 1] * fx) * fy;
+      const r = il(R), b = il(B);
+      t += peso > 0 ? (ROJO[i] ? r - b : b - r) : peso * (ROJO[i] ? r : b) * .8;
+    }
+    return t / (3 * N);
+  }
+  function afinar(m, H, vueltas) { // descenso por coordenadas, incluida la perspectiva
+    H = [...H]; let v = nota(m, H); const r = Math.hypot(H[0], H[3]);
+    // direcciones útiles: mover, escalar, girar, estirar, inclinar
+    const mov = [h => [0, 0, r, 0, 0, 0, 0, 0], h => [0, 0, 0, 0, 0, r, 0, 0], h => [h[0], h[1], 0, h[3], h[4], 0, 0, 0], h => [-h[3], -h[4], 0, h[0], h[1], 0, 0, 0],
+      h => [h[0], 0, 0, h[3], 0, 0, 0, 0], h => [0, h[1], 0, 0, h[4], 0, 0, 0], h => [h[1], h[0], 0, h[4], h[3], 0, 0, 0], h => [h[2], 0, 0, h[5], 0, 0, 1, 0], h => [0, h[2], 0, 0, h[5], 0, 0, 1]];
+    const paso = mov.map((_, i) => i < 7 ? .06 : .04);
+    for (let k = 0; k < vueltas; k++) mov.forEach((f, i) => {
+      const d = f(H); let ok = false;
+      for (const s of [paso[i], -paso[i]]) { const G = H.map((x, j) => x + s * d[j]), n = nota(m, G); if (n > v) { v = n; H = G; ok = true; paso[i] = Math.abs(paso[i]) * 1.2; break; } }
+      if (!ok) paso[i] *= .6;
+    });
+    return { H, v };
+  }
+  function aro(m, previo) {
+    let mejor = null;
+    if (previo) { mejor = afinar(m, previo, 14); if (mejor.v > .45) return mejor; mejor = null; }
+    const k = Math.max(1, Math.round(Math.min(m.w, m.h) / 80)), c = reducir(m, k);
+    for (const o of buscar(c).filter((o, i, l) => i < 3 || o.v > l[0].v * .9)) {
+      const r = o.r * k / RG, C = Math.cos(o.t) * r, S = Math.sin(o.t) * r;
+      const f = afinar(m, [C, -S, (o.x + .5) * k, S, C, (o.y + .5) * k, 0, 0], 45);
+      if (!mejor || f.v > mejor.v) mejor = f;
+    }
+    return mejor;
+  }
+
+  const LADO = 96, MEDIO = 1.0; // vista corregida del interior del aro
+  function tejo(im, H) {
+    const n = LADO * LADO, lum = new Float32Array(n), cal = new Float32Array(n), dentro = new Uint8Array(n), ls = [], cs = [];
+    for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) {
+      const u = ((x + .5) / LADO * 2 - 1) * MEDIO, v = ((y + .5) / LADO * 2 - 1) * MEDIO; if (u * u + v * v > .93 * .93) continue;
+      const z = H[6] * u + H[7] * v + 1, X = (H[0] * u + H[1] * v + H[2]) / z | 0, Y = (H[3] * u + H[4] * v + H[5]) / z | 0;
+      if (X < 1 || Y < 1 || X >= im.width - 1 || Y >= im.height - 1) continue;
+      let r = 0, g = 0, b = 0; for (const d of [0, -4, 4, -4 * im.width, 4 * im.width]) { const j = (Y * im.width + X) * 4 + d; r += im.data[j]; g += im.data[j + 1]; b += im.data[j + 2]; }
+      const i = y * LADO + x; dentro[i] = 1; lum[i] = (r * .3 + g * .59 + b * .11) / 5; cal[i] = (r - b) / Math.max(r, g, b, 40); ls.push(lum[i]); cs.push(cal[i]);
+    }
+    if (ls.length < n * .4) return null;
+    ls.sort((a, b) => a - b); cs.sort((a, b) => a - b);
+    const greda = cs[cs.length * .7 | 0], luz = ls[ls.length * .7 | 0]; // color y luz típicos de la greda
+    let mk = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (dentro[i]) mk[i] = (cal[i] < greda * .5 && lum[i] < luz * .9) || (lum[i] < luz * .28 && cal[i] < greda * .8) ? 1 : 0;
+    const morfo = (a, r, dil) => { const o = new Uint8Array(n); for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) { let v = dil ? 0 : 1; for (let q = -r; q <= r && v !== (dil ? 1 : 0); q++) for (let p = -r; p <= r; p++) { if (p * p + q * q > r * r + 1) continue; const X = x + p, Y = y + q, t = X < 0 || Y < 0 || X >= LADO || Y >= LADO ? 0 : a[Y * LADO + X]; if (dil ? t : !t) { v = dil ? 1 : 0; break; } } o[y * LADO + x] = v; } return o; };
+    mk = morfo(morfo(mk, 2, true), 2, false); mk = morfo(morfo(mk, 4, false), 4, true);
+    const visto = new Uint8Array(n); let mejor = null;
+    for (let i = 0; i < n; i++) if (mk[i] && !visto[i]) {
+      const c = [i]; visto[i] = 1; for (let k = 0; k < c.length; k++) { const p = c[k], x = p % LADO; for (const q of [x && p - 1, x < LADO - 1 && p + 1, p - LADO, p + LADO]) if (q && q > 0 && q < n && mk[q] && !visto[q]) { visto[q] = 1; c.push(q); } }
+      if (!mejor || c.length > mejor.length) mejor = c;
+    }
+    const total = ls.length; if (!mejor || mejor.length < total * .08 || mejor.length > total * .7) return null;
+    // rellena brillos: todo punto encerrado por la silueta en filas y columnas
+    let P = mejor.map(p => [((p % LADO + .5) / LADO * 2 - 1) * MEDIO, (((p / LADO | 0) + .5) / LADO * 2 - 1) * MEDIO]);
+    const casco = envolvente(P), Ac = area(casco), Am = mejor.length * (2 * MEDIO / LADO) ** 2, solidez = Am / Ac;
+    // ejes de la silueta, con el casco convexo para que la greda pegada no la tuerza
+    const { cx, cy } = momentos(casco);
+    // Las ranuras y el brillo del tejo corren paralelos a la base: se mide hacia dónde apunta su textura.
+    const luzEn = (x, y) => { const [p, q] = enImg(H, [x, y]), i = p | 0, j = q | 0, fx = p - i, fy = q - j; if (i < 0 || j < 0 || i >= im.width - 1 || j >= im.height - 1) return 0; const g = (a, b) => { const o = (b * im.width + a) * 4; return Math.log(12 + im.data[o] * .3 + im.data[o + 1] * .59 + im.data[o + 2] * .11); }; return (g(i, j) * (1 - fx) + g(i + 1, j) * fx) * (1 - fy) + (g(i, j + 1) * (1 - fx) + g(i + 1, j + 1) * fx) * fy; };
+    const adentro = (x, y) => { let s = 0; casco.forEach((p, i) => { const q = casco[(i + 1) % casco.length]; if ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) < 0) s++; }); return s === 0 || s === casco.length; };
+    let xx = 0, yy = 0, xy = 0;
+    for (let y = -1; y < 1; y += .025) for (let x = -1; x < 1; x += .025) if (adentro(cx + (x - cx) / .75, cy + (y - cy) / .75)) { const e = .015, gx = luzEn(x + e, y) - luzEn(x - e, y), gy = luzEn(x, y + e) - luzEn(x, y - e); xx += gx * gx; yy += gy * gy; xy += gx * gy; }
+    const a = .5 * Math.atan2(2 * xy, xx - yy) + Math.PI / 2, claridad = Math.hypot(xx - yy, 2 * xy) / (xx + yy + 1e-9);
+    const ux = Math.cos(a), uy = Math.sin(a), corte = t => { // cuerda paralela al eje largo, a distancia t del centro
+      let lo = 1e9, hi = -1e9; casco.forEach((p, i) => { const q = casco[(i + 1) % casco.length], f = z => (z[0] - cx) * -uy + (z[1] - cy) * ux - t, A = f(p), B = f(q); if (A * B <= 0 && A !== B) { const s = A / (A - B), X = (p[0] + (q[0] - p[0]) * s - cx) * ux + (p[1] + (q[1] - p[1]) * s - cy) * uy; lo = Math.min(lo, X); hi = Math.max(hi, X); } }); return [lo, hi]; };
+    let top = null; for (let t = -.7; t <= .7; t += .02) { const [lo, hi] = corte(t); if (hi - lo > (top ? top.l + 1e-6 : 0)) top = { l: hi - lo, t, lo, hi }; }
+    const pt = X => [cx + X * ux - top.t * uy, cy + X * uy + top.t * ux];
+    return { base: [pt(top.lo), pt(top.hi)], casco, solidez, claridad, parte: mejor.length / total };
+  }
+  function envolvente(P) {
+    P = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const m = L => { const s = []; for (const p of L) { while (s.length > 1 && cr(s[s.length - 2], s[s.length - 1], p) <= 0) s.pop(); s.push(p); } s.pop(); return s; };
+    return [...m(P), ...m(P.reverse())];
+  }
+  const area = C => Math.abs(C.reduce((s, p, i) => { const q = C[(i + 1) % C.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  function momentos(C) {
+    let A = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
+    C.forEach((p, i) => { const q = C[(i + 1) % C.length], k = p[0] * q[1] - q[0] * p[1]; A += k / 2; x += (p[0] + q[0]) * k / 6; y += (p[1] + q[1]) * k / 6; xx += (p[0] ** 2 + p[0] * q[0] + q[0] ** 2) * k / 12; yy += (p[1] ** 2 + p[1] * q[1] + q[1] ** 2) * k / 12; xy += (p[0] * q[1] + 2 * p[0] * p[1] + 2 * q[0] * q[1] + q[0] * p[1]) * k / 24; });
+    const cx = x / A, cy = y / A; return { cx, cy, xx: xx / A - cx * cx, yy: yy / A - cy * cy, xy: xy / A - cx * cy };
+  }
+
+  const enImg = (H, [x, y]) => { const z = H[6] * x + H[7] * y + 1; return [(H[0] * x + H[1] * y + H[2]) / z, (H[3] * x + H[4] * y + H[5]) / z]; };
+  // Devuelve {aro, tejo, puntos}. puntos: 4 límites, punta y 2 de la base, en píxeles de la imagen recibida.
+  function analizar(im, previo) {
+    const f = aro(mapas(im), previo);
+    if (!f || f.v < .43) return { nota: f ? f.v : 0 };
+    const t = tejo(im, f.H), s = Math.SQRT1_2, lim4 = [[s, -s], [s, s], [-s, s], [-s, -s]].map(p => enImg(f.H, p));
+    const bien = t && t.solidez > .8 && t.claridad > .3;
+    return { nota: f.v, H: f.H, limites: lim4, punta: enImg(f.H, [0, -1.3]), tejo: t, base: bien ? t.base.map(p => enImg(f.H, p)) : null };
+  }
+  return { analizar, enImg };
+})();
+if (typeof module !== 'undefined') module.exports = Detector;
+</script>
+<script>{
+const $=i=>document.getElementById(i),cv=$('lienzo'),cx=cv.getContext('2d');
+const PASOS=['Toca un cambio de color del aro, por el borde interior (1 de 4).','Ahora otro cambio de color (2 de 4).','Otro cambio de color (3 de 4).','El último cambio de color (4 de 4).','Toca la punta del aro que mira al tablero.','Toca un extremo del borde de la base del tejo, la cara ancha.','Toca el otro extremo de ese mismo borde.'];
+const EJ=[[392,158],[842,408],[572,900],[138,630],[728,80],[305,485],[683,335]];
+const PR=[['dir','Entró directo, sin rebotar en otro objeto',1],['fij','Fijeza: pasó la mecha y el tejo no se movió',1],['inc','Inclinación: el nivel marcó bien',1],['mec','La mecha explotó',0]];
+const leer=(k,d)=>{try{return JSON.parse(localStorage.getItem('tejo-'+k))??d}catch{return d}};
+const guardar=(k,v)=>{try{localStorage.setItem('tejo-'+k,JSON.stringify(v))}catch{}};
+const hot=window.claude?.hot;
+let img=null,pts=[],vista=null,tomas=[],pr={},res=null,ejemplo=false,arr=-1,dedo=null,zoomed=false;
+let aviso='';
+let jug=leer('jugadas',[]),comp=leer('comparaciones',[]);
+$('duda').value=leer('duda',8);$('meta').value=leer('meta',27);
+$('nomA').value=leer('nomA','Equipo 1');$('nomB').value=leer('nomB','Equipo 2');
+
+const total=()=>vista={x:0,y:0,w:img.width,h:img.height};
+function acercar(){ // encuadra las marcas del aro
+  const a=pts.slice(0,4),xs=a.map(p=>p[0]),ys=a.map(p=>p[1]);
+  const l=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*1.5;
+  const mx=(Math.max(...xs)+Math.min(...xs))/2,my=(Math.max(...ys)+Math.min(...ys))/2;
+  vista={x:mx-l/2,y:my-l/2,w:l,h:l};
+}
+const aImg=e=>{const r=cv.getBoundingClientRect();return[vista.x+(e.clientX-r.left)/r.width*vista.w,vista.y+(e.clientY-r.top)/r.height*vista.h]};
+function dibujar(){
+  if(!img)return;
+  const an=cv.clientWidth||340,dpr=Math.min(devicePixelRatio||1,2),W=Math.round(an*dpr),Hh=Math.round(W*vista.h/vista.w);
+  if(cv.width!==W||cv.height!==Hh){cv.width=W;cv.height=Hh}
+  const k=W/vista.w,P=p=>[(p[0]-vista.x)*k,(p[1]-vista.y)*k];
+  cx.fillStyle='#000';cx.fillRect(0,0,W,Hh);
+  cx.drawImage(img,-vista.x*k,-vista.y*k,img.width*k,img.height*k);
+  const trazo=(l,c,g)=>{for(const[co,an]of[['rgba(0,0,0,.65)',g+3],[c,g]]){cx.strokeStyle=co;cx.lineWidth=an*dpr;cx.beginPath();l.forEach((p,i)=>cx[i?'lineTo':'moveTo'](...P(p)));cx.stroke()}};
+  if(res?.Hi){
+    for(const[a,b,c]of[[-45,45,'#ff3b52'],[45,135,'#fff'],[135,225,'#ff3b52'],[225,315,'#fff']]){
+      const l=[];for(let g=a;g<=b;g+=3)l.push(Geo.aplicar(res.Hi,Geo.enAro(g)));trazo(l,c,3)}
+    const col=res.fallo==='valida'?'#37e0ff':res.fallo==='novalida'?'#ff3b52':'#ffc23d';
+    trazo(res.ext.map(e=>e.img),col,4);
+    for(const e of res.ext){const[x,y]=P(e.img);cx.fillStyle=e.m>=0?'#fff':'#ff3b52';cx.strokeStyle='#000';cx.lineWidth=2*dpr;cx.beginPath();cx.arc(x,y,8*dpr,0,7);cx.fill();cx.stroke()}
+  }
+  pts.forEach((p,i)=>{const[x,y]=P(p),r=11*dpr;cx.lineWidth=5*dpr;cx.strokeStyle='#000';cx.beginPath();cx.arc(x,y,r,0,7);cx.stroke();
+    cx.lineWidth=2.5*dpr;cx.strokeStyle=i<4?'#6dff8b':i===4?'#ffc23d':'#37e0ff';cx.stroke();cx.fillStyle=cx.strokeStyle;cx.beginPath();cx.arc(x,y,2*dpr,0,7);cx.fill()});
+  if(arr>=0&&dedo){ // lupa en la esquina contraria al dedo
+    const p=pts[arr],[x,y]=P(p),R=62*dpr,m=10*dpr,X=x<W/2?W-R-m:R+m,Y=y<Hh/2?Hh-R-m:R+m,z=k*2.6;
+    cx.save();cx.beginPath();cx.arc(X,Y,R,0,7);cx.fillStyle='#000';cx.fill();cx.clip();
+    cx.drawImage(img,X-p[0]*z,Y-p[1]*z,img.width*z,img.height*z);cx.restore();
+    cx.lineWidth=3*dpr;cx.strokeStyle='#fff';cx.beginPath();cx.arc(X,Y,R,0,7);cx.stroke();
+    cx.lineWidth=1.5*dpr;cx.strokeStyle='#37e0ff';cx.beginPath();cx.moveTo(X-R,Y);cx.lineTo(X+R,Y);cx.moveTo(X,Y-R);cx.lineTo(X,Y+R);cx.stroke()}
+}
+const NOM={valida:'Válida',novalida:'No válida',dudosa:'Dudosa'};
+const texto=m=>`${Math.abs(m).toFixed(0)}° ${m>=0?'dentro de la zona blanca':'dentro de la zona roja'}`;
+function conjunto(){ // fallo de la jugada: las tomas guardadas o, si no hay, la medición actual
+  const l=tomas.length?tomas.map(t=>t.fallo):res?.fallo?[res.fallo]:[];
+  return !l.length?null:l.every(f=>f===l[0])?l[0]:'dudosa';
+}
+function puntaje(){
+  const u=conjunto(),mec=pr.mec===true;
+  if(pr.dir===false||pr.fij===false||pr.inc===false||u==='novalida')return mec?[3,'Mecha. La embocinada no vale.']:[0,'Embocinada no válida. Tiene prelación para la mano.'];
+  const falta=[];if(!u)falta.push('medir la ubicación');if(u==='dudosa')falta.push('que el juez resuelva la ubicación');
+  if(pr.dir==null)falta.push('confirmar la entrada');if(pr.fij==null)falta.push('la fijeza');if(pr.inc==null)falta.push('la inclinación');if(pr.mec==null)falta.push('la mecha');
+  if(falta.length)return[null,'Falta '+falta.join(', ')+'.'];
+  return mec?[9,'Moñona']:[6,'Embocinada'];
+}
+function todo(){
+  res=pts.length===7?Geo.medir(pts.slice(0,4),pts[4],pts.slice(5),+$('duda').value):null;
+  $('marco').hidden=!img;$('fallo').hidden=!img;$('guia').textContent=!img?'Toca «Medir con la cámara» y apunta al bocinómetro.':pts.length<7?(pts.length?'':aviso)+PASOS[pts.length]:aviso||'Listo. Arrastra una marca para ajustarla.';
+  const f=$('fallo');f.className=res?.fallo||'';
+  $('palabra').textContent=res?.fallo?NOM[res.fallo]:res?.error?'Sin medida':'';
+  $('detalle').textContent=res?.error||(res?`${res.motivo?res.motivo+' ':''}Punta izquierda de la línea: ${texto(res.ext[0].m)}. Punta derecha: ${texto(res.ext[1].m)}.`:`Marcas puestas: ${pts.length} de 7.`);
+  $('atras').disabled=$('limpiar').disabled=!pts.length;
+  $('zoom').disabled=!zoomed&&pts.length<4;$('zoom').textContent=zoomed?'Ver foto completa':'Acercar al aro';
+  $('sumar').disabled=!res?.fallo;$('notaEj').hidden=!ejemplo;$('dudaV').textContent=$('duda').value+'°';
+  $('tomas').replaceChildren(...tomas.map((t,i)=>{const li=document.createElement('li');li.innerHTML='<span></span><b></b>';li.firstChild.textContent=`Foto ${i+1}: ${texto(t.m)}`;li.lastChild.textContent=NOM[t.fallo];return li}));
+  if(tomas.length>1){const li=document.createElement('li');li.innerHTML='<b></b><b></b>';li.firstChild.textContent='Fallo de la jugada';li.lastChild.textContent=NOM[conjunto()];$('tomas').append(li)}
+  for(const b of document.querySelectorAll('[data-p]'))b.setAttribute('aria-pressed',pr[b.dataset.p]===(b.dataset.v==='1'));
+  const[n,j]=puntaje();$('num').textContent=n??'–';$('jugada').textContent=j;
+  for(const q of'AB'){$('pt'+q).textContent=n?`+${n} a ${$('nom'+q).value}`:`Sumar a ${$('nom'+q).value}`;$('pt'+q).disabled=!n;
+    $('tot'+q).textContent=jug.filter(x=>x[0]===q).reduce((s,x)=>s+x[1],0)}
+  const g='AB'.split('').find(q=>+$('tot'+q).textContent>=+$('meta').value);$('gana').textContent=g?`Ganó ${$('nom'+g).value}.`:'';
+  $('deshacer').disabled=$('cero').disabled=!jug.length;
+  const c=conjunto();$('jSi').disabled=$('jNo').disabled=!c;
+  const cl=comp.filter(x=>x[0]!=='dudosa'),ok=cl.filter(x=>(x[0]==='valida')===x[1]).length,du=comp.length-cl.length;
+  $('cuenta').textContent=comp.length?`Coincidió con el juez en ${ok} de ${cl.length} fallos claros. ${du} ${du===1?'quedó dudosa':'quedaron dudosas'}.`:'Todavía no hay comparaciones.';
+  $('borraC').hidden=!comp.length;dibujar();
+}
+function poner(im,ej){img=im;ejemplo=ej;pts=ej?EJ.map(p=>[...p]):[];aviso='';zoomed=false;img&&total();todo()}
+async function abrir(e){
+  const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),i=new Image();
+  i.onload=()=>{const k=Math.min(1,1800/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);
+    if(ejemplo){tomas=[];pr={}}poner(c,false);const d=detectar(c);if(d)pts=d;aviso=d?'Medida automática. Arrastra una marca si no quedó en su sitio.':'No reconocí el aro y el tejo. Acércate más, o marca a mano: ';todo();$('guia').scrollIntoView({block:'start'})};
+  i.onerror=()=>{URL.revokeObjectURL(u);$('guia').textContent='No pude abrir esa foto. Prueba con otra en JPG o PNG.'};i.src=u;
+}
+function reducida(f,sx,sy,sw,sh,lado){const k=lado/Math.min(sw,sh),c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(f,sx,sy,sw,sh,0,0,c.width,c.height);return g.getImageData(0,0,c.width,c.height)}
+function detectar(c){const d=Detector.analizar(reducida(c,0,0,c.width,c.height,320)),k=Math.min(c.width,c.height)/320;return d.base?[...d.limites,d.punta,...d.base].map(p=>[p[0]*k,p[1]*k]):null}
+
+// ---- cámara en vivo ----
+const cam=$('cam'),vid=$('video'),vv=$('vivo'),vx=vv.getContext('2d');
+let flujo=null,turno=0,lect=[],previo=null,fin=null;
+const EST={aro:['Busca el aro','Acércate hasta que el bocinómetro llene la pantalla.'],tejo:['Veo el aro','Falta reconocer el tejo. Quita las manos y evita la sombra.'],mide:['Midiendo','Sostén el celular quieto y de frente.']};
+function decir(cl,pal,txt,n){$('camMsg').className=cl;if($('camPal').textContent!==pal)$('camPal').textContent=pal;if($('camTxt').textContent!==txt)$('camTxt').textContent=txt;$('camPro').hidden=n==null;$('camPro').value=n||0}
+function noCam(t){$('sinCam').hidden=false;$('sinCamT').textContent=t}
+const ENAPP='Abre esta página en Chrome o Safari con una dirección https. Mientras tanto, «Tomar foto y medir» también mide sola.';
+async function encender(){
+  $('sinCam').hidden=true;
+  try{flujo=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}})}
+  catch(e){noCam(e?.name==='NotFoundError'?'No encontré una cámara en este equipo.':'No pude abrir la cámara. Si te apareció un permiso, acéptalo y toca de nuevo. '+ENAPP);return}
+  cam.hidden=false;vid.srcObject=flujo;try{await vid.play()}catch{}
+  reiniciar();
+}
+function reiniciar(){lect=[];previo=null;fin=null;$('camOtra').hidden=$('camUsar').hidden=true;const t=++turno;ciclo(t)}
+function apagar(){turno++;flujo?.getTracks().forEach(t=>t.stop());flujo=null;vid.srcObject=null;cam.hidden=true}
+const recorte=()=>{const w=vid.videoWidth,h=vid.videoHeight,l=Math.min(w,h);return{x:(w-l)/2,y:(h-l)/2,l}};
+function pintar(fuente,r,d,m){ // cuadro central de la cámara, con el aro y la línea encima
+  const dpr=Math.min(devicePixelRatio||1,2),W=Math.round(vv.clientWidth*dpr),Hh=Math.round(vv.clientHeight*dpr);if(vv.width!==W||vv.height!==Hh){vv.width=W;vv.height=Hh}
+  const l=Math.min(W,Hh),ox=(W-l)/2,oy=(Hh-l)/2,k=l/320,k2=l/r.l;vx.fillStyle='#000';vx.fillRect(0,0,W,Hh);
+  vx.drawImage(fuente,ox-r.x*k2,oy-r.y*k2,(fuente.videoWidth||fuente.width)*k2,(fuente.videoHeight||fuente.height)*k2);
+  const T=(pp,c,g)=>{for(const[co,a]of[['rgba(0,0,0,.6)',g+4],[c,g]]){vx.strokeStyle=co;vx.lineWidth=a*dpr;vx.beginPath();pp.forEach((p,i)=>vx[i?'lineTo':'moveTo'](ox+p[0]*k,oy+p[1]*k));vx.stroke()}};
+  if(!d?.H){vx.setLineDash([12*dpr,10*dpr]);vx.strokeStyle='#fff';vx.lineWidth=3*dpr;vx.beginPath();vx.arc(W/2,Hh/2,l*.4,0,7);vx.stroke();vx.setLineDash([]);return}
+  for(const[a,b,c]of[[-45,45,'#ff3b52'],[45,135,'#fff'],[135,225,'#ff3b52'],[225,315,'#fff']]){const q=[];for(let g=a;g<=b;g+=5)q.push(Detector.enImg(d.H,Geo.enAro(g,1.09)));T(q,c,5)}
+  if(m?.ext)T(m.ext.map(e=>e.img),m.fallo==='valida'?'#37e0ff':m.fallo==='novalida'?'#ff3b52':'#ffc23d',5);
+}
+function ciclo(t){
+  if(t!==turno||!flujo)return;
+  if(vid.readyState<2||!vid.videoWidth)return void setTimeout(()=>ciclo(t),80);
+  const r=recorte(),d=Detector.analizar(reducida(vid,r.x,r.y,r.l,r.l,320),previo);previo=d.H||null;
+  let m=d.base?Geo.medir(d.limites,d.punta,d.base,+$('duda').value):null;if(m?.error)m=null;
+  const ya=performance.now();lect=lect.filter(x=>ya-x.t<4000).slice(-9);
+  if(m){const c=document.createElement('canvas');c.width=c.height=Math.min(r.l,900);c.getContext('2d').drawImage(vid,r.x,r.y,r.l,r.l,0,0,c.width,c.height);const k=c.width/320;
+    lect.push({t:ya,m:m.m,fallo:m.fallo,c,d,med:m,pts:[...d.limites,d.punta,...d.base].map(p=>[p[0]*k,p[1]*k])})}
+  if(lect.length>=10){ // diez lecturas que coinciden: queda la del medio
+    const o=[...lect].sort((a,b)=>a.m-b.m),med=o[5];
+    if(o[8].m-o[1].m<9){fin=med;const c=med.c;pintar(c,{x:0,y:0,l:c.width},med.d,med.med);navigator.vibrate?.(120);
+      decir(med.fallo,NOM[med.fallo],med.fallo==='dudosa'?(med.med.motivo||'Está muy cerca del límite.')+' Decide el juez.':`Ubicación: ${texto(med.m)}.${med.fallo==="valida"?" Falta fijeza e inclinación.":""}`);$('camOtra').hidden=$('camUsar').hidden=false;return}
+  }
+  pintar(vid,r,d,m);const e=EST[!d.H?'aro':!m?'tejo':'mide'];decir('',e[0],e[1],lect.length);
+  setTimeout(()=>ciclo(t),30);
+}
+$('abrirCam').onclick=encender;$('camCerrar').onclick=apagar;$('camOtra').onclick=reiniciar;
+$('camUsar').onclick=()=>{const f=fin;apagar();if(ejemplo){tomas=[];pr={}}poner(f.c,false);pts=f.pts;aviso='Medida con la cámara. Arrastra una marca si no quedó en su sitio.';todo();scrollTo(0,0)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&flujo)apagar()});
+(async()=>{try{const p=await window.claude?.use?.('permissions');if(p&&await p.state('camera')==='unavailable'){noCam(ENAPP);$('abrirCam').hidden=true}}catch{}})();
+
+$('foto').onchange=$('galeria').onchange=abrir;
+const cerca=e=>{const r=cv.getBoundingClientRect(),q=aImg(e),k=r.width/vista.w;let m=30,j=-1;pts.forEach((p,i)=>{const d=Math.hypot(p[0]-q[0],p[1]-q[1])*k;if(d<m){m=d;j=i}});return j};
+// Solo se bloquea el desplazamiento de la página cuando el toque sirve para marcar
+cv.addEventListener('touchstart',e=>{if(e.touches.length===1&&(pts.length<7||cerca(e.touches[0])>=0))e.preventDefault()},{passive:false});
+cv.addEventListener('pointerdown',e=>{if(!img||arr>=0||!e.isPrimary)return;const q=aImg(e);let i=cerca(e);
+  if(i<0){if(pts.length>=7)return;pts.push(q);i=pts.length-1}
+  arr=i;dedo=[pts[i][0]-q[0],pts[i][1]-q[1]];try{cv.setPointerCapture(e.pointerId)}catch{}todo()});
+cv.addEventListener('pointermove',e=>{if(arr<0)return;const q=aImg(e);pts[arr]=[Math.max(0,Math.min(img.width,q[0]+dedo[0])),Math.max(0,Math.min(img.height,q[1]+dedo[1]))];todo()});
+for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>{arr=-1;dedo=null;todo()});
+$('atras').onclick=()=>{pts.pop();if(zoomed&&pts.length<4){zoomed=false;total()}todo()};
+$('limpiar').onclick=()=>{pts=[];aviso='';zoomed=false;img&&total();todo()};
+$('zoom').onclick=()=>{zoomed=!zoomed;zoomed?acercar():total();todo()};
+$('duda').oninput=()=>{guardar('duda',+$('duda').value);todo()};
+$('sumar').onclick=()=>{tomas.push({fallo:res.fallo,m:res.m});todo()};
+$('nueva').onclick=()=>{tomas=[];pr={};pts=[];zoomed=false;img&&total();todo();scrollTo(0,0)};
+$('pruebas').innerHTML=PR.map(([k,t])=>`<div class="prueba"><span>${t}</span><span class="sino"><button id="${k}1" data-p="${k}" data-v="1" aria-label="Sí: ${t}">Sí</button><button id="${k}0" data-p="${k}" data-v="0" aria-label="No: ${t}">No</button></span></div>`).join('');
+$('pruebas').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const v=b.dataset.v==='1';pr[b.dataset.p]=pr[b.dataset.p]===v?null:v;todo()};
+const anotar=(q,n)=>{jug.push([q,n]);guardar('jugadas',jug);todo()};
+for(const q of'AB'){$('mano'+q).onclick=()=>anotar(q,1);$('pt'+q).onclick=()=>{const n=puntaje()[0];if(n){pr={};tomas=[];pts=[];zoomed=false;img&&total();anotar(q,n)}};$('nom'+q).oninput=()=>{guardar('nom'+q,$('nom'+q).value);todo()}}
+$('meta').onchange=()=>{guardar('meta',+$('meta').value);todo()};
+$('deshacer').onclick=()=>{jug.pop();guardar('jugadas',jug);todo()};
+$('cero').onclick=()=>{jug=[];guardar('jugadas',jug);todo()};
+const juez=v=>{comp.push([conjunto(),v]);guardar('comparaciones',comp);todo()};
+$('jSi').onclick=()=>juez(true);$('jNo').onclick=()=>juez(false);
+$('borraC').onclick=()=>{comp=[];guardar('comparaciones',comp);todo()};
+const obs=new ResizeObserver(dibujar);obs.observe($('marco'));
+hot?.snapshot?.(()=>({pr,tomas}));
+const arrancar=d=>{pr=d?.pr||{};tomas=d?.tomas||[];todo()};
+hot?.ready?hot.ready(arrancar):arrancar(hot?.data);
+}</script>
+</body></html>
