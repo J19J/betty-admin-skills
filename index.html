@@ -57,7 +57,7 @@ input[type=range]{width:100%;accent-color:var(--rojo);height:44px}</style>
 <ul id="tomas"></ul>
 <div class="fila"><button id="sumar">Agregar esta medición</button><button id="nueva">Empezar otra jugada</button></div>
 <label for="duda" style="display:block;margin-top:16px">Zona de duda: <b id="dudaV"></b> a cada lado del límite</label>
-<input id="duda" type="range" min="2" max="20" value="8">
+<input id="duda" type="range" min="10" max="25" value="10">
 </section>
 
 <section>
@@ -95,7 +95,7 @@ input[type=range]{width:100%;accent-color:var(--rojo);height:44px}</style>
 <section>
 <style>ol{padding-left:22px;margin:0}li{margin-bottom:6px}</style>
 <h2>Para que mida bien</h2>
-<ol><li>Limpia el borde del bocín. Si tienes el bocinómetro, ponlo con la punta hacia el tablero: mide mejor.</li><li>Sin bocinómetro, sostén el celular derecho, con el tablero hacia arriba de la pantalla.</li><li>Quita las manos y las sombras.</li><li>Pon el celular de frente a la caja, no de lado.</li><li>Espera a que el aro dibujado calce con el real. Si no calza, no uses el resultado.</li></ol>
+<ol><li>Limpia el borde del bocín. Si tienes el bocinómetro, ponlo con la punta hacia el tablero: mide mejor.</li><li>Sin bocinómetro, sostén el celular derecho, con el tablero hacia arriba de la pantalla.</li><li>Quita las manos y las sombras.</li><li>Pon el celular de frente a la caja y justo encima de la base del tejo, no de lado: el tejo sobresale y visto de lado se corre.</li><li>Espera a que el aro dibujado calce con el real. Si no calza, no uses el resultado.</li></ol>
 <p style="margin-top:14px"><small>Prototipo. La app solo mide la ubicación. Toma como válidas las zonas blancas (sectores 2, 3, 6 y 7, según un reglamento de minitejo); confírmalo en el reglamento de Fedetejo. Las fotos no salen de tu celular.</small></p>
 </section>
 </main>
@@ -165,7 +165,8 @@ const Geo = (() => {
     const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy);
     if (L < 0.05) return { error: 'Separa más los dos puntos de la base del tejo.' };
     const ux = dx / L, uy = dy / L, b = p[0] * ux + p[1] * uy, c = p[0] ** 2 + p[1] ** 2 - 1, D = b * b - c;
-    if (D <= 0) return { error: 'La línea de la base no cruza el aro. Revisa las marcas.' };
+    if (D <= 0) { // la base ni siquiera corta el aro
+      const e = [p[0] - ux * b, p[1] - uy * b], z = { g: grados(e), m: -45, img: aplicar(Hi, e) }; return Math.hypot(...e) < 1.6 ? { H, Hi, ext: [z, z], m: -45, fallo: 'novalida', motivo: 'La base queda por fuera del aro.', desvio, base: [p, q] } : { error: 'La línea de la base no cruza el aro. Revisa las marcas.' }; }
     const ext = [-b - Math.sqrt(D), -b + Math.sqrt(D)].map(t => {
       const e = [p[0] + ux * t, p[1] + uy * t], g = grados(e);
       return { g, m: margen(g), img: aplicar(Hi, e) };
@@ -183,6 +184,7 @@ if (typeof module !== 'undefined') module.exports = Geo;
 // Encuentra el bocinómetro y el tejo en una imagen RGBA pequeña (unos 320 px de ancho).
 // Trabaja con el mismo plano de geo.js: aro interior de radio 1, rojo arriba y abajo, blanco a los lados.
 const Detector = (() => {
+  const AFINA = 12;
   const RG = 1.09, N = 72; // radio medio de la banda del aro; muestras por vuelta
   const lim = (v, a, b) => v < a ? a : v > b ? b : v;
   const LN = Float32Array.from({ length: 256 }, (_, i) => Math.log(i + 6));
@@ -291,23 +293,48 @@ const Detector = (() => {
     return { ...mejor, k: nota(mejor.x, mejor.y, mejor.r, true).k };
   }
 
-  const LADO = 96, MEDIO = 1.0; // vista corregida del interior del aro
+  // Ajusta un círculo a los pedazos de metal que asoman. El tejo también es metal, pero es una mancha grande: se descarta.
+  function ajustar(m) {
+    const { M, w, h } = m, L = Math.min(w, h), R0 = L * .38, X0 = w / 2, Y0 = h / 2, n = w * h, v = new Uint8Array(n), P = [];
+    for (let i = 0; i < n; i++) if (M[i] > .3 && !v[i]) {
+      const c = [i]; v[i] = 1; for (let k = 0; k < c.length; k++) { const p = c[k], x = p % w; for (const q of [x && p - 1, x < w - 1 && p + 1, p - w, p + w]) if (q > 0 && q < n && M[q] > .3 && !v[q]) { v[q] = 1; c.push(q); } }
+      if (c.length < 3) continue; let a = 0, b = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; for (const p of c) { const x = p % w, y = p / w | 0; a += x; b += y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const gordo = c.length / ((x1 - x0 + 1) * (y1 - y0 + 1)); if (c.length > R0 * R0 * .05 && gordo > .3) continue;
+      for (const p of c) { const x = p % w + .5, y = (p / w | 0) + .5, d = Math.hypot(x - X0, y - Y0) / R0; if (d > .55 && d < 1.5) P.push([x, y, M[p]]); }
+    }
+    if (P.length < 25) return null;
+    let sem = 7; const az = k => (sem = (sem * 16807) % 2147483647) % k, K = 48;
+    const puntuar = (x, y, r) => { const b = new Float32Array(K); let mal = 0; const tol = r * .04; for (const p of P) { const dx = p[0] - x, dy = p[1] - y, d = Math.hypot(dx, dy) - r; if (Math.abs(d) < tol) { const i = (Math.atan2(dy, dx) / 2 / Math.PI + 1) * K % K | 0; b[i] = Math.max(b[i], p[2] * (1 - (d / tol) ** 2 * .5)); } else if (d < 0 && d > -r * .3) mal++; }
+      let t = 0, o = 0; const oc = new Float32Array(8); b.forEach((q, i) => { t += q; oc[i / 6 | 0] += q; }); for (const q of oc) if (q > .6) o++;
+      const lejos = Math.hypot(x - X0, y - Y0) / R0, tm = Math.log(r / R0); return { n: (t / K) * (1 - lejos * lejos * 2.5 - tm * tm * 5) - mal / P.length * .06, k: o }; };
+    let best = null;
+    for (let it = 0; it < 900; it++) {
+      const [a, b, c] = [P[az(P.length)], P[az(P.length)], P[az(P.length)]], D = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])); if (Math.abs(D) < R0 * R0 * .5) continue;
+      const q = p => p[0] * p[0] + p[1] * p[1], x = (q(a) * (b[1] - c[1]) + q(b) * (c[1] - a[1]) + q(c) * (a[1] - b[1])) / D, y = (q(a) * (c[0] - b[0]) + q(b) * (a[0] - c[0]) + q(c) * (b[0] - a[0])) / D, r = Math.hypot(a[0] - x, a[1] - y);
+      if (r < R0 * .72 || r > R0 * 1.35 || Math.hypot(x - X0, y - Y0) > R0 * .4) continue; const z = puntuar(x, y, r); if (!best || z.n > best.n) best = { ...z, x, y, r };
+    }
+    if (!best) return null;
+    for (const p of [1.5, .7, .35]) for (let t = 0; t < 4; t++) for (const [a, b, c] of [[p, 0, 0], [-p, 0, 0], [0, p, 0], [0, -p, 0], [0, 0, p], [0, 0, -p]]) { const z = puntuar(best.x + a, best.y + b, best.r + c); if (z.n > best.n) best = { ...z, x: best.x + a, y: best.y + b, r: best.r + c }; }
+    return best;
+  }
+
+  const LADO = 120, MEDIO = 1.35; // vista corregida del interior del aro
   const REF = [118, 1.2, .83]; // greda bajo luz normal: claridad, rojo/verde, azul/verde
   function tejo(im, H, tono) {
     const kg = REF[0] / tono[0], kr = kg * REF[1] / tono[1], kb = kg * REF[2] / tono[2];
     const n = LADO * LADO, lum = new Float32Array(n), cal = new Float32Array(n), dentro = new Uint8Array(n), ls = [], cs = [];
     for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) {
-      const u = ((x + .5) / LADO * 2 - 1) * MEDIO, v = ((y + .5) / LADO * 2 - 1) * MEDIO; if (u * u + v * v > .93 * .93) continue;
+      const u = ((x + .5) / LADO * 2 - 1) * MEDIO, v = ((y + .5) / LADO * 2 - 1) * MEDIO; const rr = u * u + v * v; if (rr > 1.32 * 1.32) continue; const centro = rr < .86;
       const z = H[6] * u + H[7] * v + 1, X = (H[0] * u + H[1] * v + H[2]) / z | 0, Y = (H[3] * u + H[4] * v + H[5]) / z | 0;
       if (X < 1 || Y < 1 || X >= im.width - 1 || Y >= im.height - 1) continue;
       let r = 0, g = 0, b = 0; for (const d of [0, -4, 4, -4 * im.width, 4 * im.width]) { const j = (Y * im.width + X) * 4 + d; r += im.data[j]; g += im.data[j + 1]; b += im.data[j + 2]; }
-      r *= kr; g *= kg; b *= kb; const i = y * LADO + x; dentro[i] = 1; lum[i] = (r * .3 + g * .59 + b * .11) / 5; cal[i] = (r - b) / Math.max(r, g, b, 200); ls.push(lum[i]); cs.push(cal[i]);
+      r *= kr; g *= kg; b *= kb; const i = y * LADO + x; dentro[i] = 1; lum[i] = (r * .3 + g * .59 + b * .11) / 5; cal[i] = (r - b) / Math.max(r, g, b, 200); if (centro) { ls.push(lum[i]); cs.push(cal[i]); }
     }
-    if (ls.length < n * .4) return null;
+    if (ls.length < n * .2) return null;
     ls.sort((a, b) => a - b); cs.sort((a, b) => a - b);
     const greda = cs[cs.length * .7 | 0], luz = ls[ls.length * .7 | 0]; // color y luz típicos de la greda
     let mk = new Uint8Array(n);
-    for (let i = 0; i < n; i++) if (dentro[i]) mk[i] = (cal[i] < greda * .5 && lum[i] < luz * .9) || (cal[i] < greda - .42 && lum[i] < luz * 1.25) || (lum[i] < luz * .28 && cal[i] < greda * .8) ? 1 : 0;
+    for (let i = 0; i < n; i++) if (dentro[i]) mk[i] = (cal[i] < greda * .45 && lum[i] < luz * .85) || (cal[i] < greda - .42 && lum[i] < luz * 1.25) ? 1 : 0;
     const morfo = (a, r, dil) => { const o = new Uint8Array(n); for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) { let v = dil ? 0 : 1; for (let q = -r; q <= r && v !== (dil ? 1 : 0); q++) for (let p = -r; p <= r; p++) { if (p * p + q * q > r * r + 1) continue; const X = x + p, Y = y + q, t = X < 0 || Y < 0 || X >= LADO || Y >= LADO ? 0 : a[Y * LADO + X]; if (dil ? t : !t) { v = dil ? 1 : 0; break; } } o[y * LADO + x] = v; } return o; };
     mk = morfo(morfo(mk, 2, true), 2, false); mk = morfo(morfo(mk, 4, false), 4, true);
     const visto = new Uint8Array(n); let mejor = null;
@@ -324,14 +351,20 @@ const Detector = (() => {
     // Las ranuras y el brillo del tejo corren paralelos a la base: se mide hacia dónde apunta su textura.
     const luzEn = (x, y) => { const [p, q] = enImg(H, [x, y]), i = p | 0, j = q | 0, fx = p - i, fy = q - j; if (i < 0 || j < 0 || i >= im.width - 1 || j >= im.height - 1) return 0; const g = (a, b) => { const o = (b * im.width + a) * 4; return Math.log(12 + im.data[o] * .3 + im.data[o + 1] * .59 + im.data[o + 2] * .11); }; return (g(i, j) * (1 - fx) + g(i + 1, j) * fx) * (1 - fy) + (g(i, j + 1) * (1 - fx) + g(i + 1, j + 1) * fx) * fy; };
     const adentro = (x, y) => { let s = 0; casco.forEach((p, i) => { const q = casco[(i + 1) % casco.length]; if ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) < 0) s++; }); return s === 0 || s === casco.length; };
-    let xx = 0, yy = 0, xy = 0;
-    for (let y = -1; y < 1; y += .025) for (let x = -1; x < 1; x += .025) if (adentro(cx + (x - cx) / .75, cy + (y - cy) / .75)) { const e = .015, gx = luzEn(x + e, y) - luzEn(x - e, y), gy = luzEn(x, y + e) - luzEn(x, y - e); xx += gx * gx; yy += gy * gy; xy += gx * gy; }
-    const a = .5 * Math.atan2(2 * xy, xx - yy) + Math.PI / 2, claridad = Math.hypot(xx - yy, 2 * xy) / (xx + yy + 1e-9);
+    let xx = 0, yy = 0, xy = 0; const Q = [];
+    for (let y = -1; y < 1; y += .02) for (let x = -1; x < 1; x += .02) if (adentro(cx + (x - cx) / .8, cy + (y - cy) / .8)) { Q.push([x - cx, y - cy, luzEn(x, y)]); const e = .015, gx = luzEn(x + e, y) - luzEn(x - e, y), gy = luzEn(x, y + e) - luzEn(x, y - e); xx += gx * gx; yy += gy * gy; xy += gx * gy; }
+    const a0 = .5 * Math.atan2(2 * xy, xx - yy) + Math.PI / 2, claridad = Math.hypot(xx - yy, 2 * xy) / (xx + yy + 1e-9);
+    // afina: el ángulo en que las ranuras se alinean mejor (perfil más nítido), cerca del anterior
+    const nitidez = t => { const c = Math.cos(t), s = Math.sin(t), S = new Float32Array(120), N = new Float32Array(120); for (const [x, y, l] of Q) { const f = (-x * s + y * c) / .025 + 60, i = f | 0, w = f - i; if (i < 0 || i > 118) continue; S[i] += l * (1 - w); N[i] += 1 - w; S[i + 1] += l * w; N[i + 1] += w; } let e = 0; for (let i = 1; i < 119; i++) if (N[i - 1] > 4 && N[i] > 4 && N[i + 1] > 4) e += Math.min(N[i - 1], N[i], N[i + 1]) * (2 * S[i] / N[i] - S[i - 1] / N[i - 1] - S[i + 1] / N[i + 1]) ** 2; return e; };
+    let a = a0, mejorN = -1; const F = AFINA * Math.PI / 180; for (let d = -F; d <= F + 1e-9; d += Math.PI / 180) { const v = nitidez(a0 + d) * (1 - (d / F) ** 2 * .35); if (v > mejorN) { mejorN = v; a = a0 + d; } }
     const ux = Math.cos(a), uy = Math.sin(a), corte = t => { // cuerda paralela al eje largo, a distancia t del centro
       let lo = 1e9, hi = -1e9; casco.forEach((p, i) => { const q = casco[(i + 1) % casco.length], f = z => (z[0] - cx) * -uy + (z[1] - cy) * ux - t, A = f(p), B = f(q); if (A * B <= 0 && A !== B) { const s = A / (A - B), X = (p[0] + (q[0] - p[0]) * s - cx) * ux + (p[1] + (q[1] - p[1]) * s - cy) * uy; lo = Math.min(lo, X); hi = Math.max(hi, X); } }); return [lo, hi]; };
     let top = null; for (let t = -.7; t <= .7; t += .02) { const [lo, hi] = corte(t); if (hi - lo > (top ? top.l + 1e-6 : 0)) top = { l: hi - lo, t, lo, hi }; }
     const pt = X => [cx + X * ux - top.t * uy, cy + X * uy + top.t * ux];
-    return { base: [pt(top.lo), pt(top.hi)], casco, solidez, claridad, parte: mejor.length / total };
+    let t0 = 1e9, t1 = -1e9; for (const z of casco) { const t = (z[0] - cx) * -uy + (z[1] - cy) * ux; t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+    const lado = ux >= 0 ? 1 : -1, /* la cara angosta mira al tablero (reglamento): la base es la del lado contrario */ tb = lado > 0 ? t1 : t0, pb = X => [cx + X * ux - tb * uy, cy + X * uy + tb * ux];
+    const nx = -uy * lado, ny = ux * lado, d = cx * nx + cy * ny + tb * lado; // recta de la base: (nx,ny)·p = d, con la normal hacia afuera del tejo
+    return { base: [pb(top.lo), pb(top.hi)], nx, ny, d, alto: t1 - t0, ancho: top.l, casco, solidez, claridad, parte: mejor.length / total };
   }
   function envolvente(P) {
     P = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -350,6 +383,7 @@ const Detector = (() => {
   function analizar(im, previo) {
     const m = mapas(im), f = aro(m, previo);
     if (!f || f.v < (previo ? .38 : .43)) return { nota: f ? f.v : 0 };
+    if (f.H[4] < 0) f.H = f.H.map((x, i) => i === 2 || i === 5 ? x : -x); // el aro se repite cada media vuelta: el tablero queda hacia arriba de la foto
     const t = tejo(im, f.H, m.luz), s = Math.SQRT1_2, lim4 = [[s, -s], [s, s], [-s, s], [-s, -s]].map(p => enImg(f.H, p));
     const bien = t && t.solidez > .8 && t.claridad > .3;
     return { nota: f.v, H: f.H, limites: lim4, punta: enImg(f.H, [0, -1.3]), tejo: t, base: bien ? t.base.map(p => enImg(f.H, p)) : null };
@@ -363,20 +397,20 @@ const Detector = (() => {
   // Primero el bocinómetro de colores; si no está puesto, el bocín.
   function ver(im, pAro, pBoc, fijo, giro) {
     if (!fijo) { const d = analizar(im, pAro); if (d.H) return d; }
-    // En vivo (pBoc = true) la guía de la pantalla es el aro: se exige ver metal cerca de ella y un tejo adentro.
-    const guia = pBoc && !fijo ? { x: im.width / 2, y: im.height / 2, r: Math.min(im.width, im.height) * .38 } : null;
-    const d = conBocin(im, null, fijo || guia, giro), z = guia ? bocin(mapas(im), true) : d.bocin; d.virtual = true;
-    d.seguro = !!d.base && d.tejo.parte < .45 && (!!fijo || (z.n >= (guia ? .085 : .115) && z.k >= 3)); if (fijo) d.seguro = true; return d;
+    // En vivo (pBoc = true) la guía de la pantalla es el aro; si el metal del bocín se ve claro, el círculo se acomoda a él.
+    const guia = pBoc && !fijo ? { x: im.width / 2, y: im.height / 2, r: Math.min(im.width, im.height) * .38 } : null, z = fijo ? null : ajustar(mapas(im)), claro = z && z.n >= .19 && z.k >= 4;
+    const d = conBocin(im, null, fijo || (claro ? z : guia), giro); d.virtual = true;
+    d.seguro = !!fijo || (!!d.base && d.tejo.parte < .45 && (claro || (!!z && z.n >= (guia ? .1 : .12) && z.k >= 3))); return d;
   }
-  return { analizar, conBocin, ver, enImg };
+  return { analizar, conBocin, ver, ajustar, mapas, enImg };
 })();
 if (typeof module !== 'undefined') module.exports = Detector;
 </script>
 <script>{
 const $=i=>document.getElementById(i),cv=$('lienzo'),cx=cv.getContext('2d');
-let virt=false;const NP=()=>virt?4:7,PV=['','','Cuadra el círculo verde con el bocín: arrastra el centro, o la punta amarilla hacia el tablero. Luego toca un extremo de la base del tejo.','Toca el otro extremo de ese mismo borde.'];
+let virt=false;const NP=()=>virt?4:7,PV=['','','Cuadra el círculo verde con el bocín: arrastra el centro, o la punta amarilla hacia el tablero. Luego toca un extremo de la base del tejo, donde pondrías la regleta.','Toca el otro extremo de ese mismo borde.'];
 const deVirt=p=>{const[c,q]=p,dx=q[0]-c[0],dy=q[1]-c[1],R=Math.hypot(dx,dy)/1.15,g=Math.atan2(dx,-dy);return{r:R,g,limites:[45,135,225,315].map(a=>{const t=a*Math.PI/180+g;return[c[0]+R*Math.sin(t),c[1]-R*Math.cos(t)]})}};
-const PASOS=['Toca un cambio de color del aro, por el borde interior (1 de 4).','Ahora otro cambio de color (2 de 4).','Otro cambio de color (3 de 4).','El último cambio de color (4 de 4).','Toca la punta del aro que mira al tablero.','Toca un extremo del borde de la base del tejo, la cara ancha.','Toca el otro extremo de ese mismo borde.'];
+const PASOS=['Toca un cambio de color del aro, por el borde interior (1 de 4).','Ahora otro cambio de color (2 de 4).','Otro cambio de color (3 de 4).','El último cambio de color (4 de 4).','Toca la punta del aro que mira al tablero.','Toca un extremo de la base del tejo: donde la cara ancha se encuentra con la greda, igual que pondrías la regleta.','Toca el otro extremo de ese mismo borde.'];
 const EJ=[[392,158],[842,408],[572,900],[138,630],[728,80],[305,485],[683,335]];
 const PR=[['dir','Entró directo, sin rebotar en otro objeto',1],['fij','Fijeza: pasó la mecha y el tejo no se movió',1],['inc','Inclinación: el nivel marcó bien',1],['mec','La mecha explotó',0]];
 const leer=(k,d)=>{try{return JSON.parse(localStorage.getItem('tejo-'+k))??d}catch{return d}};
@@ -385,7 +419,7 @@ const hot=window.claude?.hot;
 let img=null,pts=[],vista=null,tomas=[],pr={},res=null,ejemplo=false,arr=-1,dedo=null,zoomed=false;
 let aviso='';
 let jug=leer('jugadas',[]),comp=leer('comparaciones',[]);
-$('duda').value=leer('duda',8);$('meta').value=leer('meta',27);
+$('duda').value=Math.max(10,leer('duda',10));$('meta').value=leer('meta',27);
 $('nomA').value=leer('nomA','Equipo 1');$('nomB').value=leer('nomB','Equipo 2');
 
 const total=()=>vista={x:0,y:0,w:img.width,h:img.height};
@@ -422,6 +456,7 @@ function dibujar(){
     cx.lineWidth=1.5*dpr;cx.strokeStyle='#37e0ff';cx.beginPath();cx.moveTo(X-R,Y);cx.lineTo(X+R,Y);cx.moveTo(X,Y-R);cx.lineTo(X,Y+R);cx.stroke()}
 }
 const NOM={valida:'Válida',novalida:'No válida',dudosa:'Dudosa'};
+const tira=m=>m>=2?'Tira a válida.':m<=-2?'Tira a no válida.':'Está justo en el límite.';
 const texto=m=>`${Math.abs(m).toFixed(0)}° ${m>=0?'dentro de la zona blanca':'dentro de la zona roja'}`;
 function conjunto(){ // fallo de la jugada: las tomas guardadas o, si no hay, la medición actual
   const l=tomas.length?tomas.map(t=>t.fallo):res?.fallo?[res.fallo]:[];
@@ -436,11 +471,11 @@ function puntaje(){
   return mec?[9,'Moñona']:[6,'Embocinada'];
 }
 function todo(){
-  res=pts.length===NP()?(virt?Geo.medir(deVirt(pts).limites,pts[1],pts.slice(2),Math.max(12,+$('duda').value)):Geo.medir(pts.slice(0,4),pts[4],pts.slice(5),+$('duda').value)):null;
+  res=pts.length===NP()?(virt?Geo.medir(deVirt(pts).limites,pts[1],pts.slice(2),Math.max(15,+$('duda').value)):Geo.medir(pts.slice(0,4),pts[4],pts.slice(5),Math.max(10,+$('duda').value))):null;
   $('marco').hidden=!img;$('fallo').hidden=!img;$('guia').textContent=!img?'Toca «Medir con la cámara» y apunta al bocín.':pts.length<NP()?(virt?PV[pts.length]:(pts.length?'':aviso)+PASOS[pts.length]):aviso||'Listo. Arrastra una marca para ajustarla.';
   const f=$('fallo');f.className=res?.fallo||'';
   $('palabra').textContent=res?.fallo?NOM[res.fallo]:res?.error?'Sin medida':'';
-  $('detalle').textContent=res?.error||(res?`${res.motivo?res.motivo+' ':''}Punta izquierda de la línea: ${texto(res.ext[0].m)}. Punta derecha: ${texto(res.ext[1].m)}.`:virt?`Faltan ${4-pts.length} marcas del tejo.`:`Marcas puestas: ${pts.length} de 7.`);
+  $('detalle').textContent=res?.error||(res?`${res.motivo?res.motivo+' ':res.fallo==='dudosa'?tira(res.m)+' ':''}Punta izquierda de la línea: ${texto(res.ext[0].m)}. Punta derecha: ${texto(res.ext[1].m)}.`:virt?`Faltan ${4-pts.length} marcas del tejo.`:`Marcas puestas: ${pts.length} de 7.`);
   $('atras').disabled=$('limpiar').disabled=pts.length<=(virt?2:0);
   $('zoom').disabled=!zoomed&&pts.length<(virt?2:4);$('zoom').textContent=zoomed?'Ver foto completa':'Acercar al aro';
   $('sumar').disabled=!res?.fallo;$('notaEj').hidden=!ejemplo;$('dudaV').textContent=$('duda').value+'°';
@@ -516,10 +551,10 @@ async function ciclo(t){
       const cq=pBoc&&d.seguro&&Math.hypot(b.x-pBoc.x,b.y-pBoc.y)<b.r*.16&&Math.abs(b.r-pBoc.r)<b.r*.12;
       firme=fijo?9:cq?Math.min(firme+1,9):Math.max(0,firme-2);pBoc=d.seguro?b:firme>3?pBoc:null;if(firme<2)d={}}else{firme=0;pBoc=null}
     previo=!vir&&d.H||null;ult=d.H?d:null;const ya=performance.now();if(d.H)visto=ya;
-    let m=d.base?Geo.medir(d.limites,d.punta,d.base,vir?Math.max(12,+$('duda').value):+$('duda').value):null;if(m?.error)m=null;
+    let m=d.base?Geo.medir(d.limites,d.punta,d.base,vir?Math.max(15,+$('duda').value):Math.max(10,+$('duda').value)):null;if(m?.error)m=null;
     if(c&&m&&Math.abs(m.m-o[o.length>>1])<(vir?10:7)){
       const k=Math.min(c.width,c.height)/LC;fin={c,v:vir,pts:(vir?[[b.x,b.y],d.punta,...d.base]:[...d.limites,d.punta,...d.base]).map(p=>[p[0]*k,p[1]*k])};pintar(d,m,c);navigator.vibrate?.(120);
-      decir(m.fallo,NOM[m.fallo],m.fallo==='dudosa'?(m.motivo||'Está muy cerca del límite.')+' Decide el juez.':`Ubicación: ${texto(m.m)}.${m.fallo==='valida'?' Falta fijeza e inclinación.':''}${vir?' Medida sin bocinómetro: cuenta que arriba esté el tablero.':''}`);$('camMano').hidden=$('camFijo').hidden=true;$('camOtra').hidden=$('camUsar').hidden=false;return}
+      decir(m.fallo,NOM[m.fallo],m.fallo==='dudosa'?(m.motivo||tira(m.m))+(vir?' Pon el bocinómetro y mide otra vez.':' Pon el celular justo encima de la base del tejo y mide otra vez.'):`Ubicación: ${texto(m.m)}.${m.fallo==='valida'?' Falta fijeza e inclinación.':''}${vir?' Medida sin bocinómetro: cuenta que arriba esté el tablero.':''}`);$('camMano').hidden=$('camFijo').hidden=true;$('camOtra').hidden=$('camUsar').hidden=false;return}
     lect=lect.filter(x=>ya-x.t<3500).slice(vir?-15:-7);if(m)lect.push({t:ya,m:m.m});
     if(d.H||ya-visto>350)pintar(d,m); // si se pierde un instante, no parpadea
     if(m)tAro=0;else if(d.H)tAro||=ya;
