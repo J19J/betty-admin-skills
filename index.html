@@ -95,7 +95,7 @@ input[type=range]{width:100%;accent-color:var(--rojo);height:44px}</style>
 <section>
 <style>ol{padding-left:22px;margin:0}li{margin-bottom:6px}</style>
 <h2>Para que mida bien</h2>
-<ol><li>Limpia el bocín y asienta el bocinómetro con la punta hacia el tablero.</li><li>Quita las manos: los cuatro cambios de color deben verse.</li><li>Pon el celular de frente a la caja, no de lado.</li><li>Espera a que el aro dibujado calce con el real. Si no calza, no uses el resultado.</li></ol>
+<ol><li>Limpia el borde del bocín. Si tienes el bocinómetro, ponlo con la punta hacia el tablero: mide mejor.</li><li>Sin bocinómetro, sostén el celular derecho, con el tablero hacia arriba de la pantalla.</li><li>Quita las manos y las sombras.</li><li>Pon el celular de frente a la caja, no de lado.</li><li>Espera a que el aro dibujado calce con el real. Si no calza, no uses el resultado.</li></ol>
 <p style="margin-top:14px"><small>Prototipo. La app solo mide la ubicación. Toma como válidas las zonas blancas (sectores 2, 3, 6 y 7, según un reglamento de minitejo); confírmalo en el reglamento de Fedetejo. Las fotos no salen de tu celular.</small></p>
 </section>
 </main>
@@ -103,7 +103,7 @@ input[type=range]{width:100%;accent-color:var(--rojo);height:44px}</style>
 #cam{position:fixed;inset:0;z-index:9;background:#000;display:flex;flex-direction:column}
 #visor{flex:1;min-height:0;position:relative;overflow:hidden}#visor video,#visor canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #camMsg{padding:14px 16px;background:var(--honda);min-height:112px;text-align:center}
-#camMsg.valida{background:#fff;color:#2a1408}#camMsg.novalida{background:#b5152a}#camMsg.dudosa{background:var(--duda);color:#2a1408}
+#camMsg.listo{background:#17a34a;color:#fff}#camMsg.valida{background:#fff;color:#2a1408}#camMsg.novalida{background:#b5152a}#camMsg.dudosa{background:var(--duda);color:#2a1408}
 #camMsg .grande{font-size:48px;display:block}
 #camBar{display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--greda)}#camBar button{flex:1}
 progress{width:100%;height:8px;accent-color:var(--rojo)}
@@ -111,7 +111,7 @@ progress{width:100%;height:8px;accent-color:var(--rojo)}
 <div id="cam" hidden role="dialog" aria-label="Medición con la cámara">
 <div id="visor"><video id="video" playsinline muted autoplay></video><canvas id="vivo"></canvas></div>
 <div id="camMsg" aria-live="polite"><span class="grande" id="camPal"></span><span id="camTxt"></span><progress id="camPro" max="6" value="0"></progress></div>
-<div id="camBar"><button id="camCerrar">Cerrar</button><button id="camMano">Marcar a mano</button><button id="camOtra" hidden>Medir otra vez</button><button id="camUsar" class="lleno" hidden>Usar resultado</button></div>
+<div id="camBar"><button id="camCerrar">Cerrar</button><button id="camFijo">Ya calza, medir</button><button id="camMano">Marcar a mano</button><button id="camOtra" hidden>Medir otra vez</button><button id="camUsar" class="lleno" hidden>Usar resultado</button></div>
 </div>
 <script>
 // Geometría del bocinómetro. Sin dependencias del DOM para poder probarla aparte.
@@ -205,7 +205,9 @@ const Detector = (() => {
       R[i] = lim((u - .06) / .1, 0, 1) * lim((v + .12) / .12, 0, 1) * lim((l + 1.3) / .5, 0, 1);
       B[i] = lim(.5 * lim((v - u - .06) / .14, 0, 1) + lim((l - .1) / .3, 0, 1), 0, 1) * lim(1 - (u - .04) / .08, 0, 1) * lim((l + .6) / .4, 0, 1);
     }
-    return { R, B, w, h, luz: [Math.exp(l0), Math.exp(u0), Math.exp(v0)] };
+    // metal del bocín: más azulado que la greda y nunca más claro que ella
+    const M = new Float32Array(n); for (let i = 0; i < n; i++) { const u = U[i] - u0, v = V[i] - v0, l = L[i] - l0; M[i] = lim((v - u - .1) / .14, 0, 1) * lim((.3 - l) / .25, 0, 1) * lim((l + 2.3) / .5, 0, 1); }
+    return { R, B, M, w, h, luz: [Math.exp(l0), Math.exp(u0), Math.exp(v0)] };
   }
   function reducir(m, k) {
     const w = m.w / k | 0, h = m.h / k | 0, R = new Float32Array(w * h), B = new Float32Array(w * h);
@@ -271,6 +273,24 @@ const Detector = (() => {
     return mejor;
   }
 
+  // Bocín enterrado: casi siempre asoma por pedazos. Busca el círculo que junta más arcos de metal, cerca de la guía de la pantalla.
+  function bocin(m, guia) {
+    const previo = null, X0 = m.w / 2, Y0 = m.h / 2;
+    const { M, w, h } = m, L = Math.min(w, h), K = 48, C = [], S = []; for (let i = 0; i < K; i++) { C.push(Math.cos(i * 2 * Math.PI / K)); S.push(Math.sin(i * 2 * Math.PI / K)); }
+    const en = (x, y) => { x |= 0; y |= 0; return x < 0 || y < 0 || x >= w || y >= h ? 0 : M[y * w + x]; };
+    const nota = (x, y, r, det) => { let t = 0; const oc = new Float32Array(8), g = Math.max(1.2, r * .025);
+      for (let i = 0; i < K; i++) { const c = C[i], s = S[i], b = Math.max(en(x + c * r, y + s * r), en(x + c * (r - g), y + s * (r - g)), en(x + c * (r + g), y + s * (r + g)));
+        if (b < .15) continue; // un arco es delgado: si también hay metal a los lados, es el tejo o una sombra
+        const f = Math.max(en(x + c * r * .82, y + s * r * .82), en(x + c * r * 1.2, y + s * r * 1.2)), v = b * (1 - f); t += v; oc[i / 6 | 0] += v; }
+      let k = 0; for (const v of oc) if (v > .7) k++; const lados = [0, 1, 2, 3].filter(i => oc[i] + oc[i + 4] > .7).length;
+      const lejos = Math.hypot(x - X0, y - Y0) / L / (guia ? .22 : .5), talla = Math.log(r / L / .38) / (guia ? .4 : .9);
+      const n = t / K * Math.max(0, 1 - lejos * lejos - talla * talla) * (k < 3 ? .5 : 1) * (lados < 2 ? .6 : 1); return det ? { n, k } : n; };
+    let mejor = null; const cx = previo ? previo.x : w / 2, cy = previo ? previo.y : h / 2, R0 = previo ? previo.r : L * .38, d = L * (guia ? .14 : .2);
+    const p1 = previo ? 2 : 4; for (let r = R0 * (guia ? .78 : .55); r < Math.min(R0 * 1.3, L * .5); r += p1 * .7) for (let y = cy - d; y <= cy + d; y += p1) for (let x = cx - d; x <= cx + d; x += p1) { const n = nota(x, y, r); if (!mejor || n > mejor.n) mejor = { n, x, y, r }; }
+    for (let p = p1 / 2; p >= .5; p /= 2) for (let q = 0; q < 3; q++) for (const [a, b, c] of [[p, 0, 0], [-p, 0, 0], [0, p, 0], [0, -p, 0], [0, 0, p], [0, 0, -p]]) { const n = nota(mejor.x + a, mejor.y + b, mejor.r + c); if (n > mejor.n) mejor = { n, x: mejor.x + a, y: mejor.y + b, r: mejor.r + c }; }
+    return { ...mejor, k: nota(mejor.x, mejor.y, mejor.r, true).k };
+  }
+
   const LADO = 96, MEDIO = 1.0; // vista corregida del interior del aro
   const REF = [118, 1.2, .83]; // greda bajo luz normal: claridad, rojo/verde, azul/verde
   function tejo(im, H, tono) {
@@ -287,7 +307,7 @@ const Detector = (() => {
     ls.sort((a, b) => a - b); cs.sort((a, b) => a - b);
     const greda = cs[cs.length * .7 | 0], luz = ls[ls.length * .7 | 0]; // color y luz típicos de la greda
     let mk = new Uint8Array(n);
-    for (let i = 0; i < n; i++) if (dentro[i]) mk[i] = (cal[i] < greda * .5 && lum[i] < luz * .9) || (lum[i] < luz * .28 && cal[i] < greda * .8) ? 1 : 0;
+    for (let i = 0; i < n; i++) if (dentro[i]) mk[i] = (cal[i] < greda * .5 && lum[i] < luz * .9) || (cal[i] < greda - .42 && lum[i] < luz * 1.25) || (lum[i] < luz * .28 && cal[i] < greda * .8) ? 1 : 0;
     const morfo = (a, r, dil) => { const o = new Uint8Array(n); for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) { let v = dil ? 0 : 1; for (let q = -r; q <= r && v !== (dil ? 1 : 0); q++) for (let p = -r; p <= r; p++) { if (p * p + q * q > r * r + 1) continue; const X = x + p, Y = y + q, t = X < 0 || Y < 0 || X >= LADO || Y >= LADO ? 0 : a[Y * LADO + X]; if (dil ? t : !t) { v = dil ? 1 : 0; break; } } o[y * LADO + x] = v; } return o; };
     mk = morfo(morfo(mk, 2, true), 2, false); mk = morfo(morfo(mk, 4, false), 4, true);
     const visto = new Uint8Array(n); let mejor = null;
@@ -334,12 +354,28 @@ const Detector = (() => {
     const bien = t && t.solidez > .8 && t.claridad > .3;
     return { nota: f.v, H: f.H, limites: lim4, punta: enImg(f.H, [0, -1.3]), tejo: t, base: bien ? t.base.map(p => enImg(f.H, p)) : null };
   }
-  return { analizar, enImg };
+  // Sin bocinómetro: círculo sobre el bocín y un bocinómetro virtual con la punta hacia arriba de la pantalla (giro en grados).
+  function conBocin(im, previo, fijo, giro = 0) {
+    const m = mapas(im), c = fijo || bocin(m, previo), t = giro * Math.PI / 180, C = Math.cos(t) * c.r, S = Math.sin(t) * c.r, H = [C, -S, c.x, S, C, c.y, 0, 0], j = tejo(im, H, m.luz), s = Math.SQRT1_2;
+    const bien = j && j.solidez > .78 && j.claridad > .22;
+    return { bocin: c, H, limites: [[s, -s], [s, s], [-s, s], [-s, -s]].map(p => enImg(H, p)), punta: enImg(H, [0, -1.15]), tejo: j, base: bien ? j.base.map(p => enImg(H, p)) : null };
+  }
+  // Primero el bocinómetro de colores; si no está puesto, el bocín.
+  function ver(im, pAro, pBoc, fijo, giro) {
+    if (!fijo) { const d = analizar(im, pAro); if (d.H) return d; }
+    // En vivo (pBoc = true) la guía de la pantalla es el aro: se exige ver metal cerca de ella y un tejo adentro.
+    const guia = pBoc && !fijo ? { x: im.width / 2, y: im.height / 2, r: Math.min(im.width, im.height) * .38 } : null;
+    const d = conBocin(im, null, fijo || guia, giro), z = guia ? bocin(mapas(im), true) : d.bocin; d.virtual = true;
+    d.seguro = !!d.base && d.tejo.parte < .45 && (!!fijo || (z.n >= (guia ? .085 : .115) && z.k >= 3)); if (fijo) d.seguro = true; return d;
+  }
+  return { analizar, conBocin, ver, enImg };
 })();
 if (typeof module !== 'undefined') module.exports = Detector;
 </script>
 <script>{
 const $=i=>document.getElementById(i),cv=$('lienzo'),cx=cv.getContext('2d');
+let virt=false;const NP=()=>virt?4:7,PV=['','','Cuadra el círculo verde con el bocín: arrastra el centro, o la punta amarilla hacia el tablero. Luego toca un extremo de la base del tejo.','Toca el otro extremo de ese mismo borde.'];
+const deVirt=p=>{const[c,q]=p,dx=q[0]-c[0],dy=q[1]-c[1],R=Math.hypot(dx,dy)/1.15,g=Math.atan2(dx,-dy);return{r:R,g,limites:[45,135,225,315].map(a=>{const t=a*Math.PI/180+g;return[c[0]+R*Math.sin(t),c[1]-R*Math.cos(t)]})}};
 const PASOS=['Toca un cambio de color del aro, por el borde interior (1 de 4).','Ahora otro cambio de color (2 de 4).','Otro cambio de color (3 de 4).','El último cambio de color (4 de 4).','Toca la punta del aro que mira al tablero.','Toca un extremo del borde de la base del tejo, la cara ancha.','Toca el otro extremo de ese mismo borde.'];
 const EJ=[[392,158],[842,408],[572,900],[138,630],[728,80],[305,485],[683,335]];
 const PR=[['dir','Entró directo, sin rebotar en otro objeto',1],['fij','Fijeza: pasó la mecha y el tejo no se movió',1],['inc','Inclinación: el nivel marcó bien',1],['mec','La mecha explotó',0]];
@@ -354,7 +390,7 @@ $('nomA').value=leer('nomA','Equipo 1');$('nomB').value=leer('nomB','Equipo 2');
 
 const total=()=>vista={x:0,y:0,w:img.width,h:img.height};
 function acercar(){ // encuadra las marcas del aro
-  const a=pts.slice(0,4),xs=a.map(p=>p[0]),ys=a.map(p=>p[1]);
+  const a=virt?deVirt(pts).limites:pts.slice(0,4),xs=a.map(p=>p[0]),ys=a.map(p=>p[1]);
   const l=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*1.5;
   const mx=(Math.max(...xs)+Math.min(...xs))/2,my=(Math.max(...ys)+Math.min(...ys))/2;
   vista={x:mx-l/2,y:my-l/2,w:l,h:l};
@@ -368,6 +404,7 @@ function dibujar(){
   cx.fillStyle='#000';cx.fillRect(0,0,W,Hh);
   cx.drawImage(img,-vista.x*k,-vista.y*k,img.width*k,img.height*k);
   const trazo=(l,c,g)=>{for(const[co,an]of[['rgba(0,0,0,.65)',g+3],[c,g]]){cx.strokeStyle=co;cx.lineWidth=an*dpr;cx.beginPath();l.forEach((p,i)=>cx[i?'lineTo':'moveTo'](...P(p)));cx.stroke()}};
+  if(virt&&!res?.Hi&&pts.length>1){const v=deVirt(pts),c=[];for(let g=0;g<=360;g+=5)c.push([pts[0][0]+v.r*Math.sin(g*Math.PI/180),pts[0][1]-v.r*Math.cos(g*Math.PI/180)]);trazo(c,'#2ee66b',3)}
   if(res?.Hi){
     for(const[a,b,c]of[[-45,45,'#ff3b52'],[45,135,'#fff'],[135,225,'#ff3b52'],[225,315,'#fff']]){
       const l=[];for(let g=a;g<=b;g+=3)l.push(Geo.aplicar(res.Hi,Geo.enAro(g)));trazo(l,c,3)}
@@ -376,7 +413,7 @@ function dibujar(){
     for(const e of res.ext){const[x,y]=P(e.img);cx.fillStyle=e.m>=0?'#fff':'#ff3b52';cx.strokeStyle='#000';cx.lineWidth=2*dpr;cx.beginPath();cx.arc(x,y,8*dpr,0,7);cx.fill();cx.stroke()}
   }
   pts.forEach((p,i)=>{const[x,y]=P(p),r=11*dpr;cx.lineWidth=5*dpr;cx.strokeStyle='#000';cx.beginPath();cx.arc(x,y,r,0,7);cx.stroke();
-    cx.lineWidth=2.5*dpr;cx.strokeStyle=i<4?'#6dff8b':i===4?'#ffc23d':'#37e0ff';cx.stroke();cx.fillStyle=cx.strokeStyle;cx.beginPath();cx.arc(x,y,2*dpr,0,7);cx.fill()});
+    cx.lineWidth=2.5*dpr;cx.strokeStyle=i===(virt?1:4)?'#ffc23d':i<(virt?1:4)?'#6dff8b':'#37e0ff';cx.stroke();cx.fillStyle=cx.strokeStyle;cx.beginPath();cx.arc(x,y,2*dpr,0,7);cx.fill()});
   if(arr>=0&&dedo){ // lupa en la esquina contraria al dedo
     const p=pts[arr],[x,y]=P(p),R=62*dpr,m=10*dpr,X=x<W/2?W-R-m:R+m,Y=y<Hh/2?Hh-R-m:R+m,z=k*2.6;
     cx.save();cx.beginPath();cx.arc(X,Y,R,0,7);cx.fillStyle='#000';cx.fill();cx.clip();
@@ -399,13 +436,13 @@ function puntaje(){
   return mec?[9,'Moñona']:[6,'Embocinada'];
 }
 function todo(){
-  res=pts.length===7?Geo.medir(pts.slice(0,4),pts[4],pts.slice(5),+$('duda').value):null;
-  $('marco').hidden=!img;$('fallo').hidden=!img;$('guia').textContent=!img?'Toca «Medir con la cámara» y apunta al bocinómetro.':pts.length<7?(pts.length?'':aviso)+PASOS[pts.length]:aviso||'Listo. Arrastra una marca para ajustarla.';
+  res=pts.length===NP()?(virt?Geo.medir(deVirt(pts).limites,pts[1],pts.slice(2),Math.max(12,+$('duda').value)):Geo.medir(pts.slice(0,4),pts[4],pts.slice(5),+$('duda').value)):null;
+  $('marco').hidden=!img;$('fallo').hidden=!img;$('guia').textContent=!img?'Toca «Medir con la cámara» y apunta al bocín.':pts.length<NP()?(virt?PV[pts.length]:(pts.length?'':aviso)+PASOS[pts.length]):aviso||'Listo. Arrastra una marca para ajustarla.';
   const f=$('fallo');f.className=res?.fallo||'';
   $('palabra').textContent=res?.fallo?NOM[res.fallo]:res?.error?'Sin medida':'';
-  $('detalle').textContent=res?.error||(res?`${res.motivo?res.motivo+' ':''}Punta izquierda de la línea: ${texto(res.ext[0].m)}. Punta derecha: ${texto(res.ext[1].m)}.`:`Marcas puestas: ${pts.length} de 7.`);
-  $('atras').disabled=$('limpiar').disabled=!pts.length;
-  $('zoom').disabled=!zoomed&&pts.length<4;$('zoom').textContent=zoomed?'Ver foto completa':'Acercar al aro';
+  $('detalle').textContent=res?.error||(res?`${res.motivo?res.motivo+' ':''}Punta izquierda de la línea: ${texto(res.ext[0].m)}. Punta derecha: ${texto(res.ext[1].m)}.`:virt?`Faltan ${4-pts.length} marcas del tejo.`:`Marcas puestas: ${pts.length} de 7.`);
+  $('atras').disabled=$('limpiar').disabled=pts.length<=(virt?2:0);
+  $('zoom').disabled=!zoomed&&pts.length<(virt?2:4);$('zoom').textContent=zoomed?'Ver foto completa':'Acercar al aro';
   $('sumar').disabled=!res?.fallo;$('notaEj').hidden=!ejemplo;$('dudaV').textContent=$('duda').value+'°';
   $('tomas').replaceChildren(...tomas.map((t,i)=>{const li=document.createElement('li');li.innerHTML='<span></span><b></b>';li.firstChild.textContent=`Foto ${i+1}: ${texto(t.m)}`;li.lastChild.textContent=NOM[t.fallo];return li}));
   if(tomas.length>1){const li=document.createElement('li');li.innerHTML='<b></b><b></b>';li.firstChild.textContent='Fallo de la jugada';li.lastChild.textContent=NOM[conjunto()];$('tomas').append(li)}
@@ -420,25 +457,28 @@ function todo(){
   $('cuenta').textContent=comp.length?`Coincidió con el juez en ${ok} de ${cl.length} fallos claros. ${du} ${du===1?'quedó dudosa':'quedaron dudosas'}.`:'Todavía no hay comparaciones.';
   $('borraC').hidden=!comp.length;dibujar();
 }
-function poner(im,ej){img=im;ejemplo=ej;pts=ej?EJ.map(p=>[...p]):[];aviso='';zoomed=false;img&&total();todo()}
+function poner(im,ej){virt=false;img=im;ejemplo=ej;pts=ej?EJ.map(p=>[...p]):[];aviso='';zoomed=false;img&&total();todo()}
 async function abrir(e){
   const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),i=new Image();
   i.onload=()=>{const k=Math.min(1,1800/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);
-    if(ejemplo){tomas=[];pr={}}poner(c,false);const d=detectar(c);if(d)pts=d;aviso=d?'Medida automática. Arrastra una marca si no quedó en su sitio.':'No reconocí el aro y el tejo. Acércate más, o marca a mano: ';todo();$('guia').scrollIntoView({block:'start'})};
+    if(ejemplo){tomas=[];pr={}}poner(c,false);const d=detectar(c);virt=d.v;pts=d.p;aviso=d.t;todo();$('guia').scrollIntoView({block:'start'})};
   i.onerror=()=>{URL.revokeObjectURL(u);$('guia').textContent='No pude abrir esa foto. Prueba con otra en JPG o PNG.'};i.src=u;
 }
 function reducida(f,sx,sy,sw,sh,lado){const k=lado/Math.min(sw,sh),c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(f,sx,sy,sw,sh,0,0,c.width,c.height);return g.getImageData(0,0,c.width,c.height)}
-function detectar(c){const d=Detector.analizar(reducida(c,0,0,c.width,c.height,256)),k=Math.min(c.width,c.height)/256;return d.base?[...d.limites,d.punta,...d.base].map(p=>[p[0]*k,p[1]*k]):null}
+function detectar(c){const L=Math.min(c.width,c.height),k=L/256,d=Detector.ver(reducida(c,0,0,c.width,c.height,256)),E=l=>l.map(p=>[p[0]*k,p[1]*k]);
+  if(!d.virtual&&d.H)return{v:false,p:E(d.base?[...d.limites,d.punta,...d.base]:[...d.limites,d.punta]),t:d.base?'Medida automática. Arrastra una marca si no quedó en su sitio.':''};
+  if(d.seguro)return{v:true,p:E([[d.bocin.x,d.bocin.y],d.punta,...(d.base||[])]),t:'Revisa que el círculo calce con el bocín y que la punta amarilla mire al tablero. Puedes arrastrarlos.'};
+  return{v:true,p:[[c.width/2,c.height/2],[c.width/2,c.height/2-L*.38*1.15]],t:''}}
 
 // ---- cámara en vivo ----
 const cam=$('cam'),vid=$('video'),vv=$('vivo'),vx=vv.getContext('2d'),mini=document.createElement('canvas'),mx=mini.getContext('2d');
-let flujo=null,turno=0,lect=[],previo=null,fin=null,foto=null,visto=0,tAro=0,ult=null;
+let flujo=null,turno=0,lect=[],previo=null,fin=null,foto=null,visto=0,tAro=0,ult=null,fijo=null,pBoc=null,firme=0,verde=false;
 // El análisis corre en un hilo aparte: el video lo pinta el celular y nunca espera por él.
 let obrero=null,espera=null;
-try{obrero=new Worker(URL.createObjectURL(new Blob([$('codDet').textContent+';onmessage=e=>{let d=null;try{d=Detector.analizar(e.data.im,e.data.previo)}catch(x){}postMessage(d)}'],{type:'text/javascript'})));
+try{obrero=new Worker(URL.createObjectURL(new Blob([$('codDet').textContent+';onmessage=e=>{let d=null;try{const p=e.data.pv;d=Detector.ver(e.data.im,p.aro,true,p.fijo,0)}catch(x){}postMessage(d)}'],{type:'text/javascript'})));
   obrero.onmessage=e=>{const f=espera;espera=null;f?.(e.data)};obrero.onerror=()=>{obrero=null;const f=espera;espera=null;f?.(null)}}catch{obrero=null}
-const analizar=(im,pv)=>new Promise(ok=>{if(!obrero)return setTimeout(()=>ok(Detector.analizar(im,pv)),0);espera=ok;const q={data:im.data,width:im.width,height:im.height};obrero.postMessage({im:q,previo:pv},[im.data.buffer])});
-function decir(cl,pal,txt,n){$('camMsg').className=cl;if($('camPal').textContent!==pal)$('camPal').textContent=pal;if($('camTxt').textContent!==txt)$('camTxt').textContent=txt;$('camPro').hidden=n==null;$('camPro').value=n||0}
+const analizar=(im,pv)=>new Promise(ok=>{if(!obrero)return setTimeout(()=>ok(Detector.ver(im,pv.aro,true,pv.fijo,0)),0);espera=ok;const q={data:im.data,width:im.width,height:im.height};obrero.postMessage({im:q,pv},[im.data.buffer])});
+function decir(cl,pal,txt,n){$('camMsg').className=cl;if($('camPal').textContent!==pal)$('camPal').textContent=pal;if($('camTxt').textContent!==txt)$('camTxt').textContent=txt;$('camPro').hidden=n==null;$('camPro').value=n||0;$('camPro').max=ult?.virtual?14:6}
 function noCam(t){$('sinCam').hidden=false;$('sinCamT').textContent=t}
 const ENAPP='Abre esta página en Safari o Chrome. Mientras tanto, «Tomar foto y medir» también mide sola.';
 async function encender(){
@@ -448,17 +488,19 @@ async function encender(){
   cam.hidden=false;vid.srcObject=flujo;try{await vid.play()}catch{}
   reiniciar();
 }
-function reiniciar(){lect=[];previo=null;fin=null;foto=null;visto=tAro=0;vid.play?.()?.catch?.(()=>{});$('camMano').hidden=false;$('camOtra').hidden=$('camUsar').hidden=true;ciclo(++turno)}
+function reiniciar(){lect=[];previo=null;fin=null;foto=null;visto=tAro=firme=0;verde=false;fijo=pBoc=null;$('camFijo').hidden=false;vid.play?.()?.catch?.(()=>{});$('camMano').hidden=false;$('camOtra').hidden=$('camUsar').hidden=true;ciclo(++turno)}
 function apagar(){turno++;flujo?.getTracks().forEach(t=>t.stop());flujo=null;vid.srcObject=null;cam.hidden=true}
 const LC=256; // lado corto de la imagen que se analiza
 function captar(f,w,h){const k=LC/Math.min(w,h),W=Math.round(w*k),H=Math.round(h*k);if(mini.width!==W||mini.height!==H){mini.width=W;mini.height=H}mx.drawImage(f,0,0,W,H);return mx.getImageData(0,0,W,H)}
+function rotulo(x,y,dpr){vx.font=`700 ${15*dpr}px Rubik,sans-serif`;vx.textAlign='center';vx.lineWidth=4*dpr;vx.strokeStyle='#000';vx.fillStyle='#ffc23d';vx.strokeText('▲ TABLERO',x,y);vx.fillText('▲ TABLERO',x,y)}
 function pintar(d,m,quieta){ // solo el dibujo encima del video
   const dpr=Math.min(devicePixelRatio||1,2),W=Math.round(vv.clientWidth*dpr),Hh=Math.round(vv.clientHeight*dpr);if(vv.width!==W||vv.height!==Hh){vv.width=W;vv.height=Hh}
   const w=vid.videoWidth,h=vid.videoHeight,e=Math.min(W/w,Hh/h),ox=(W-w*e)/2,oy=(Hh-h*e)/2,k=e*Math.min(w,h)/LC;vx.clearRect(0,0,W,Hh);
   if(quieta)vx.drawImage(quieta,ox,oy,w*e,h*e);
   const T=(pp,c,g)=>{for(const[co,a]of[['rgba(0,0,0,.6)',g+4],[c,g]]){vx.strokeStyle=co;vx.lineWidth=a*dpr;vx.beginPath();pp.forEach((p,i)=>vx[i?'lineTo':'moveTo'](ox+p[0]*k,oy+p[1]*k));vx.stroke()}};
-  if(!d?.H){vx.setLineDash([12*dpr,10*dpr]);vx.strokeStyle='#fff';vx.lineWidth=3*dpr;vx.beginPath();vx.arc(W/2,Hh/2,Math.min(w,h)*e*.38,0,7);vx.stroke();vx.setLineDash([]);return}
-  for(const[a,b,c]of[[-45,45,'#ff3b52'],[45,135,'#fff'],[135,225,'#ff3b52'],[225,315,'#fff']]){const q=[];for(let g=a;g<=b;g+=5)q.push(Detector.enImg(d.H,Geo.enAro(g,1.09)));T(q,c,5)}
+  if(!d?.H){vx.setLineDash([12*dpr,10*dpr]);vx.strokeStyle='#fff';vx.lineWidth=3*dpr;vx.beginPath();vx.arc(W/2,Hh/2,Math.min(w,h)*e*.38,0,7);vx.stroke();vx.setLineDash([]);rotulo(W/2,Hh/2-Math.min(w,h)*e*.38-14*dpr,dpr);return}
+  for(const[a,b,c]of quieta?[[-45,45,'#ff3b52'],[45,135,'#fff'],[135,225,'#ff3b52'],[225,315,'#fff']]:[[0,360,'#2ee66b']]){const q=[];for(let g=a;g<=b;g+=5)q.push(Detector.enImg(d.H,Geo.enAro(g,d.virtual?1:1.09)));T(q,c,quieta?5:7)}
+  if(d.virtual)rotulo(ox+d.punta[0]*k,oy+d.punta[1]*k,dpr);
   if(m?.ext)T(m.ext.map(e=>e.img),m.fallo==='valida'?'#37e0ff':m.fallo==='novalida'?'#ff3b52':'#ffc23d',5);
 }
 async function ciclo(t){
@@ -466,50 +508,56 @@ async function ciclo(t){
     const t0=performance.now(),w=vid.videoWidth,h=vid.videoHeight;
     if(vid.readyState<2||!w||espera){await new Promise(f=>setTimeout(f,60));continue}
     // con seis lecturas que coinciden se toma un cuadro fijo y se confirma sobre él
-    const o=lect.map(x=>x.m).sort((a,b)=>a-b),cerrar=o.length>=6&&o[o.length-2]-o[1]<10;let c=null;
+    const o=lect.map(x=>x.m).sort((a,b)=>a-b),cerrar=o.length>=(ult?.virtual?14:6)&&o[o.length-2]-o[1]<(ult?.virtual?14:10);let c=null;
     if(cerrar){c=document.createElement('canvas');const k=Math.min(1,1280/Math.max(w,h));c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(vid,0,0,c.width,c.height)}
-    const d=await analizar(captar(c||vid,w,h),previo)||{};if(t!==turno||!flujo)return;
-    previo=d.H||null;ult=d.H?d:null;const ya=performance.now();if(d.H)visto=ya;
-    let m=d.base?Geo.medir(d.limites,d.punta,d.base,+$('duda').value):null;if(m?.error)m=null;
-    if(c&&m&&Math.abs(m.m-o[o.length>>1])<7){
-      const k=Math.min(c.width,c.height)/LC;fin={c,pts:[...d.limites,d.punta,...d.base].map(p=>[p[0]*k,p[1]*k])};pintar(d,m,c);navigator.vibrate?.(120);
-      decir(m.fallo,NOM[m.fallo],m.fallo==='dudosa'?(m.motivo||'Está muy cerca del límite.')+' Decide el juez.':`Ubicación: ${texto(m.m)}.${m.fallo==='valida'?' Falta fijeza e inclinación.':''}`);$('camMano').hidden=true;$('camOtra').hidden=$('camUsar').hidden=false;return}
-    lect=lect.filter(x=>ya-x.t<3500).slice(-7);if(m)lect.push({t:ya,m:m.m});
+    let d=await analizar(captar(c||vid,w,h),{aro:previo,boc:pBoc,fijo})||{};if(t!==turno||!flujo)return;
+    const vir=!!d.virtual,b=d.bocin;
+    if(vir){ // el bocín cuenta como visto cuando el círculo se queda quieto en el mismo sitio
+      const cq=pBoc&&d.seguro&&Math.hypot(b.x-pBoc.x,b.y-pBoc.y)<b.r*.16&&Math.abs(b.r-pBoc.r)<b.r*.12;
+      firme=fijo?9:cq?Math.min(firme+1,9):Math.max(0,firme-2);pBoc=d.seguro?b:firme>3?pBoc:null;if(firme<2)d={}}else{firme=0;pBoc=null}
+    previo=!vir&&d.H||null;ult=d.H?d:null;const ya=performance.now();if(d.H)visto=ya;
+    let m=d.base?Geo.medir(d.limites,d.punta,d.base,vir?Math.max(12,+$('duda').value):+$('duda').value):null;if(m?.error)m=null;
+    if(c&&m&&Math.abs(m.m-o[o.length>>1])<(vir?10:7)){
+      const k=Math.min(c.width,c.height)/LC;fin={c,v:vir,pts:(vir?[[b.x,b.y],d.punta,...d.base]:[...d.limites,d.punta,...d.base]).map(p=>[p[0]*k,p[1]*k])};pintar(d,m,c);navigator.vibrate?.(120);
+      decir(m.fallo,NOM[m.fallo],m.fallo==='dudosa'?(m.motivo||'Está muy cerca del límite.')+' Decide el juez.':`Ubicación: ${texto(m.m)}.${m.fallo==='valida'?' Falta fijeza e inclinación.':''}${vir?' Medida sin bocinómetro: cuenta que arriba esté el tablero.':''}`);$('camMano').hidden=$('camFijo').hidden=true;$('camOtra').hidden=$('camUsar').hidden=false;return}
+    lect=lect.filter(x=>ya-x.t<3500).slice(vir?-15:-7);if(m)lect.push({t:ya,m:m.m});
     if(d.H||ya-visto>350)pintar(d,m); // si se pierde un instante, no parpadea
     if(m)tAro=0;else if(d.H)tAro||=ya;
-    if(m)decir('','Midiendo','Sostén el celular quieto y de frente.',lect.length);
-    else if(d.H)decir('','Aro detectado',ya-tAro>4000?'No distingo el tejo. Quita las manos, busca más luz o usa «Tomar foto y medir».':'Buscando el tejo dentro del aro.',lect.length);
-    else if(ya-visto>350)decir('','Busca el aro','Que se vea completo, con sus partes rojas y blancas.',0);
+    if(d.H&&!verde){verde=true;navigator.vibrate?.(60)}else if(!d.H&&ya-visto>350)verde=false;
+    if(d.H)decir('listo','Tengo el aro',m?(vir?'Círculo sobre el borde del bocín y quieto.':'Midiendo el tejo. No te muevas.'):ya-tAro>4000?'No distingo el tejo. Acércate, quita las manos o toca «Marcar a mano».':'Buscando el tejo.',lect.length);
+    else if(ya-visto>350)decir('','No tengo el aro','Encaja el borde del bocín en el círculo, con el tablero hacia arriba. Si ya calza, toca «Ya calza, medir».',0);
     await new Promise(f=>setTimeout(f,Math.max(15,70-(performance.now()-t0))));
   }
 }
 $('camMano').onclick=()=>{ // toma el cuadro actual; si el aro ya se ve, solo faltan los dos puntos del tejo
   const w=vid.videoWidth,h=vid.videoHeight;if(!w)return;const c=document.createElement('canvas'),k=Math.min(1,1280/Math.max(w,h));c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
-  const e=Math.min(c.width,c.height)/LC,l=ult?[...ult.limites,ult.punta].map(p=>[p[0]*e,p[1]*e]):[];apagar();poner(c,false);pts=l;if(l.length){acercar();zoomed=true}todo();scrollTo(0,0)};
+  const L=Math.min(c.width,c.height),e=L/LC,E=l=>l.map(p=>[p[0]*e,p[1]*e]),u=ult;apagar();poner(c,false);
+  virt=!u||!!u.virtual;pts=!u?[[c.width/2,c.height/2],[c.width/2,c.height/2-L*.38*1.15]]:u.virtual?E([[u.bocin.x,u.bocin.y],u.punta]):E([...u.limites,u.punta]);acercar();zoomed=true;todo();scrollTo(0,0)};
+$('camFijo').onclick=()=>{const w=vid.videoWidth,h=vid.videoHeight,k=LC/Math.min(w,h);fijo={x:Math.round(w*k)/2,y:Math.round(h*k)/2,r:LC*.38,n:1,k:8};lect=[];previo=null;$('camFijo').hidden=true};
 $('abrirCam').onclick=encender;$('camCerrar').onclick=apagar;$('camOtra').onclick=reiniciar;
-$('camUsar').onclick=()=>{const f=fin;apagar();if(ejemplo){tomas=[];pr={}}poner(f.c,false);pts=f.pts;aviso='Medida con la cámara. Arrastra una marca si no quedó en su sitio.';todo();scrollTo(0,0)};
+$('camUsar').onclick=()=>{const f=fin;apagar();if(ejemplo){tomas=[];pr={}}poner(f.c,false);virt=f.v;pts=f.pts;aviso='Medida con la cámara. Arrastra una marca si no quedó en su sitio.';todo();scrollTo(0,0)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&flujo)apagar()});
 (async()=>{try{const p=await window.claude?.use?.('permissions');if(p&&await p.state('camera')==='unavailable'){noCam(ENAPP);$('abrirCam').hidden=true}}catch{}})();
 
 $('foto').onchange=$('galeria').onchange=abrir;
 const cerca=e=>{const r=cv.getBoundingClientRect(),q=aImg(e),k=r.width/vista.w;let m=30,j=-1;pts.forEach((p,i)=>{const d=Math.hypot(p[0]-q[0],p[1]-q[1])*k;if(d<m){m=d;j=i}});return j};
 // Solo se bloquea el desplazamiento de la página cuando el toque sirve para marcar
-cv.addEventListener('touchstart',e=>{if(e.touches.length===1&&(pts.length<7||cerca(e.touches[0])>=0))e.preventDefault()},{passive:false});
+cv.addEventListener('touchstart',e=>{if(e.touches.length===1&&(pts.length<NP()||cerca(e.touches[0])>=0))e.preventDefault()},{passive:false});
 cv.addEventListener('pointerdown',e=>{if(!img||arr>=0||!e.isPrimary)return;const q=aImg(e);let i=cerca(e);
-  if(i<0){if(pts.length>=7)return;pts.push(q);i=pts.length-1}
+  if(i<0){if(pts.length>=NP())return;pts.push(q);i=pts.length-1}
   arr=i;dedo=[pts[i][0]-q[0],pts[i][1]-q[1]];try{cv.setPointerCapture(e.pointerId)}catch{}todo()});
-cv.addEventListener('pointermove',e=>{if(arr<0)return;const q=aImg(e);pts[arr]=[Math.max(0,Math.min(img.width,q[0]+dedo[0])),Math.max(0,Math.min(img.height,q[1]+dedo[1]))];todo()});
+cv.addEventListener('pointermove',e=>{if(arr<0)return;const q=aImg(e),an=virt&&arr===0?pts[0]:null;pts[arr]=[Math.max(0,Math.min(img.width,q[0]+dedo[0])),Math.max(0,Math.min(img.height,q[1]+dedo[1]))];if(an)pts[1]=[pts[1][0]+pts[0][0]-an[0],pts[1][1]+pts[0][1]-an[1]];todo()});
 for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>{arr=-1;dedo=null;todo()});
-$('atras').onclick=()=>{pts.pop();if(zoomed&&pts.length<4){zoomed=false;total()}todo()};
-$('limpiar').onclick=()=>{pts=[];aviso='';zoomed=false;img&&total();todo()};
+$('atras').onclick=()=>{pts.pop();if(zoomed&&!virt&&pts.length<4){zoomed=false;total()}todo()};
+$('limpiar').onclick=()=>{pts=virt?pts.slice(0,2):[];aviso='';zoomed=false;img&&total();todo()};
 $('zoom').onclick=()=>{zoomed=!zoomed;zoomed?acercar():total();todo()};
 $('duda').oninput=()=>{guardar('duda',+$('duda').value);todo()};
 $('sumar').onclick=()=>{tomas.push({fallo:res.fallo,m:res.m});todo()};
-$('nueva').onclick=()=>{tomas=[];pr={};pts=[];zoomed=false;img&&total();todo();scrollTo(0,0)};
+$('nueva').onclick=()=>{tomas=[];pr={};pts=virt?pts.slice(0,2):[];zoomed=false;img&&total();todo();scrollTo(0,0)};
 $('pruebas').innerHTML=PR.map(([k,t])=>`<div class="prueba"><span>${t}</span><span class="sino"><button id="${k}1" data-p="${k}" data-v="1" aria-label="Sí: ${t}">Sí</button><button id="${k}0" data-p="${k}" data-v="0" aria-label="No: ${t}">No</button></span></div>`).join('');
 $('pruebas').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const v=b.dataset.v==='1';pr[b.dataset.p]=pr[b.dataset.p]===v?null:v;todo()};
 const anotar=(q,n)=>{jug.push([q,n]);guardar('jugadas',jug);todo()};
-for(const q of'AB'){$('mano'+q).onclick=()=>anotar(q,1);$('pt'+q).onclick=()=>{const n=puntaje()[0];if(n){pr={};tomas=[];pts=[];zoomed=false;img&&total();anotar(q,n)}};$('nom'+q).oninput=()=>{guardar('nom'+q,$('nom'+q).value);todo()}}
+for(const q of'AB'){$('mano'+q).onclick=()=>anotar(q,1);$('pt'+q).onclick=()=>{const n=puntaje()[0];if(n){pr={};tomas=[];pts=virt?pts.slice(0,2):[];zoomed=false;img&&total();anotar(q,n)}};$('nom'+q).oninput=()=>{guardar('nom'+q,$('nom'+q).value);todo()}}
 $('meta').onchange=()=>{guardar('meta',+$('meta').value);todo()};
 $('deshacer').onclick=()=>{jug.pop();guardar('jugadas',jug);todo()};
 $('cero').onclick=()=>{jug=[];guardar('jugadas',jug);todo()};
